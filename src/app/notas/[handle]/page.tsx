@@ -5,7 +5,7 @@ import { Effect, pipe } from 'effect'
 import { notFound } from 'next/navigation'
 import NotePage from './NotePage'
 
-export default async function VegetableRoute({
+export default async function NoteRoute({
 	params: { handle },
 }: {
 	params: { handle: string }
