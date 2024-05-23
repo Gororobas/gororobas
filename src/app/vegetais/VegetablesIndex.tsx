@@ -17,6 +17,7 @@ import {
 	VEGETABLE_LIFECYCLE_TO_LABEL,
 } from '@/utils/labels'
 import { paths, persistParamsInUrl } from '@/utils/urls'
+import { searchParamsToNextSearchParams } from '@/utils/urls'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -28,7 +29,6 @@ import {
 	nextSearchParamsToQueryParams,
 	queryParamsToQueryKey,
 	queryParamsToSearchParams,
-	searchParamsToNextSearchParams,
 } from './vegetablesFilterDefinition'
 
 async function fetchVegetablesIndexFromClient(
@@ -97,19 +97,12 @@ export default function VegetablesIndex() {
 	return (
 		<main className="px-pageX py-10 flex flex-col lg:flex-row-reverse lg:items-start gap-x-8 gap-y-4">
 			<div className="space-y-4 flex-[5] sticky top-4">
-				<Text
-					level="h1"
-					as="h1"
-					style={{
-						gridArea: 'title',
-					}}
-				>
+				<Text level="h1" as="h1">
 					Vegetais
 				</Text>
 				<div
 					className="grid gap-9 relative"
 					style={{
-						gridArea: 'content',
 						gridTemplateColumns:
 							'repeat(auto-fill, var(--vegetable-card-width))',
 					}}
@@ -128,7 +121,7 @@ export default function VegetablesIndex() {
 						</React.Fragment>
 					))}
 					{isFetchingNextPage && (
-						<div className="flex items-center justify-center gap-3">
+						<div className="flex items-center justify-center gap-3 py-10">
 							<Carrot className="animate-spin h-6 w-6" />
 							Carregando...
 						</div>
@@ -178,12 +171,7 @@ export default function VegetablesIndex() {
 					))}
 			</div>
 			<FormProvider {...form}>
-				<form
-					style={{
-						gridArea: 'form',
-					}}
-					className="max-w-xs sticky top-4"
-				>
+				<form className="max-w-xs sticky top-4">
 					<Card className="lg:max-h-[calc(100dvh_-_2rem)] lg:overflow-hidden lg:flex lg:flex-col">
 						<CardHeader>
 							<CardTitle>Filtre os resultados</CardTitle>

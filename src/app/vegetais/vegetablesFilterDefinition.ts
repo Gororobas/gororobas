@@ -2,6 +2,7 @@ import type {
 	VegetablesIndexFilterParams,
 	VegetablesIndexQueryParams,
 } from '@/queries'
+import type { NextSearchParams } from '@/types'
 import {
 	EDIBLE_PART_TO_LABEL,
 	PLANTING_METHOD_TO_LABEL,
@@ -9,7 +10,6 @@ import {
 	USAGE_TO_LABEL,
 	VEGETABLE_LIFECYCLE_TO_LABEL,
 } from '@/utils/labels'
-import type { ReadonlyURLSearchParams } from 'next/navigation'
 
 const PAGE_INDEX_QUERY_KEY = 'pagina'
 const FILTER_DEFINITIONS = [
@@ -39,16 +39,6 @@ const FILTER_DEFINITIONS = [
 		values: Object.keys(VEGETABLE_LIFECYCLE_TO_LABEL),
 	},
 ] as const
-
-export type NextSearchParams = {
-	[query: string]: string | string[]
-}
-
-export function searchParamsToNextSearchParams(
-	searchParams: URLSearchParams | ReadonlyURLSearchParams,
-): NextSearchParams {
-	return Object.fromEntries(searchParams.entries())
-}
 
 export function nextSearchParamsToQueryParams(
 	searchParams: NextSearchParams,

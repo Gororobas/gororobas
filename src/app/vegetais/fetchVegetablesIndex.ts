@@ -1,12 +1,10 @@
 import { auth } from '@/edgedb'
 import { vegetablesIndexQuery } from '@/queries'
 import { buildTraceAndMetrics, runServerEffect } from '@/services/runtime'
+import type { NextSearchParams } from '@/types'
+import { searchParamsToNextSearchParams } from '@/utils/urls'
 import { Effect, pipe } from 'effect'
-import {
-	type NextSearchParams,
-	nextSearchParamsToQueryParams,
-	searchParamsToNextSearchParams,
-} from './vegetablesFilterDefinition'
+import { nextSearchParamsToQueryParams } from './vegetablesFilterDefinition'
 
 export type VegetablesIndexRouteData = Awaited<
 	ReturnType<typeof fetchVegetablesIndex>

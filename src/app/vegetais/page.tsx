@@ -1,10 +1,10 @@
+import TanstackQueryProvider from '@/components/TanstackQueryProvider'
 import {
 	HydrationBoundary,
 	QueryClient,
 	dehydrate,
 } from '@tanstack/react-query'
 import type { Metadata } from 'next'
-import TanstackQueryProvider from './TanstackQueryProvider'
 import VegetablesIndex from './VegetablesIndex'
 import fetchVegetablesIndex, {
 	type VegetablesIndexRouteData,
