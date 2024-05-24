@@ -20,7 +20,10 @@ export async function addToWishlist(
 						vegetable_id,
 						status: wishlist_status,
 					}),
-				catch: (error) => console.log(error),
+				catch: (error) => {
+					console.log(error)
+					return error
+				},
 			}),
 			Effect.map(() => true),
 			...buildTraceAndMetrics('add_to_wishlist', {
