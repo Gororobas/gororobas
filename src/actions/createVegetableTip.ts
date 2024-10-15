@@ -1,11 +1,7 @@
 'use server'
 
 import { auth } from '@/edgedb'
-import {
-  addTipsToVegetableMutation,
-  upsertSourcesMutation,
-  upsertVegetableTipsMutation,
-} from '@/mutations'
+import { addTipsToVegetableMutation } from '@/mutations'
 import { currentUserQuery } from '@/queries'
 import { VegetableTipData, type VegetableTipForDB } from '@/schemas'
 import { buildTraceAndMetrics, runServerEffect } from '@/services/runtime'
@@ -14,10 +10,9 @@ import {
   UnauthorizedError,
   UnknownEdgeDBError,
 } from '@/types/errors'
-import { sourcesToParam, tipsToParam } from '@/utils/mutation.utils'
 import { Schema } from '@effect/schema'
-import type { Client } from 'edgedb'
 import { Effect, pipe } from 'effect'
+import { createOrUpdateTipTransaction } from './createOrUpdateTipTransaction'
 
 export async function createVegetableTipAction(input: {
   vegetable_id: string
@@ -46,7 +41,7 @@ export async function createVegetableTipAction(input: {
       return yield* pipe(
         Effect.tryPromise({
           // Create the tip with the user's session to include correct Auditable data
-          try: () => createTipTransaction(input, session.client),
+          try: () => createOrUpdateTipTransaction(input, session.client),
           catch: (error) => {
             console.log('Failed creating tip', error)
             return new UnknownEdgeDBError(error)
@@ -92,22 +87,4 @@ export async function createVegetableTipAction(input: {
       )
     }),
   )
-}
-
-function createTipTransaction(
-  { tip }: { vegetable_id: string; tip: VegetableTipForDB },
-  inputClient: Client,
-) {
-  const userClient = inputClient.withConfig({ allow_user_specified_id: true })
-
-  return userClient.transaction(async (tx) => {
-    // #1 CREATE ALL SOURCES
-    const allSources = tip.sources || []
-    if (allSources.length > 0) {
-      await upsertSourcesMutation.run(tx, sourcesToParam(allSources))
-    }
-
-    // #2 CREATE THE TIP
-    return await upsertVegetableTipsMutation.run(tx, tipsToParam([tip]))
-  })
 }
