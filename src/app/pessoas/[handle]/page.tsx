@@ -1,11 +1,9 @@
 import { auth } from '@/edgedb'
-import { profilePageQuery } from '@/queries'
+import { profileNotesQuery } from '@/queries'
 import { buildTraceAndMetrics, runServerEffect } from '@/services/runtime'
 import { Effect, pipe } from 'effect'
-import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import ProfilePage from './ProfilePage'
-import getUserProfileMetadata from './getUserProfileMetadata'
+import ProfileNotes from './ProfileNotes'
 
 function getRouteData(handle: string) {
   const session = auth.getSession()
@@ -13,30 +11,22 @@ function getRouteData(handle: string) {
   return runServerEffect(
     pipe(
       Effect.tryPromise({
-        try: () => profilePageQuery.run(session.client, { handle }),
+        try: () => profileNotesQuery.run(session.client, { handle }),
         catch: (error) => console.log(error),
       }),
-      ...buildTraceAndMetrics('user_profile_page', { handle }),
+      ...buildTraceAndMetrics('user_profile_notes_page', { handle }),
     ).pipe(Effect.catchAll(() => Effect.succeed(null))),
   )
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { handle: string }
-}): Promise<Metadata> {
-  return getUserProfileMetadata(await getRouteData(params.handle))
-}
-
-export default async function UserProfileRoute({
+export default async function UserProfilePage({
   params: { handle },
 }: {
   params: { handle: string }
 }) {
-  const profile = await getRouteData(handle)
+  const data = await getRouteData(handle)
 
-  if (!profile) return notFound()
+  if (!data) return notFound()
 
-  return <ProfilePage profile={profile} />
+  return <ProfileNotes {...data} />
 }
