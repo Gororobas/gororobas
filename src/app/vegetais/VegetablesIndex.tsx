@@ -19,6 +19,7 @@ import type { VegetablesIndexFilterParams } from '@/queries'
 import type { RangeFormValue } from '@/schemas'
 import { VEGETABLES_PER_PAGE } from '@/utils/config'
 import { type NumberFormat, formatNumber } from '@/utils/numbers'
+import { queryParamsToQueryKey } from '@/utils/queryParams'
 import {
   paths,
   persistParamsInUrl,
@@ -37,9 +38,8 @@ import type { VegetablesIndexRouteData } from './fetchVegetablesIndex'
 import { FILTER_DEFINITIONS } from './vegetableFilterDefinitions'
 import {
   type VegetablesSearchFormValue,
-  nextSearchParamsToQueryParams,
-  queryParamsToQueryKey,
   queryParamsToSearchParams,
+  vegetablesNextSearchParamsToQueryParams,
 } from './vegetablesFilters'
 
 async function fetchVegetablesIndexFromClient(
@@ -58,7 +58,7 @@ async function fetchVegetablesIndexFromClient(
 export default function VegetablesIndex() {
   const initialSearchParams = useSearchParams()
   const form = useForm<VegetablesSearchFormValue>({
-    defaultValues: nextSearchParamsToQueryParams(
+    defaultValues: vegetablesNextSearchParamsToQueryParams(
       searchParamsToNextSearchParams(initialSearchParams),
       'form',
     ),
@@ -68,7 +68,7 @@ export default function VegetablesIndex() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const autoFetchNextPage = autoFetchNextPageCount < 2 // allow 3 auto fetches
 
-  const queryKey = queryParamsToQueryKey(filterParams)
+  const queryKey = queryParamsToQueryKey(filterParams, 'vegetables')
   // @TODO debounce search_query to avoid happening at every keystroke
   const { data, isFetching, isFetchingNextPage, fetchNextPage, hasNextPage } =
     useInfiniteQuery({
