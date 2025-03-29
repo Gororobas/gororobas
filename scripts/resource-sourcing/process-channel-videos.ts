@@ -2,14 +2,14 @@ import { slugify, truncate } from '@/utils/strings'
 import { FileSystem, Path } from '@effect/platform'
 import { generateObject } from 'ai'
 import { Data, Effect } from 'effect'
-import { glob } from 'glob'
 import { ollama } from 'ollama-ai-provider'
-import { z, type ZodLiteral } from 'zod'
+import { z } from 'zod'
+import { SCRIPT_PATHS } from '../script.utils'
 import {
-  processTagFile,
-  type TagMetadata,
-} from '../resource-library-bootstrap/import-resources'
-import { addResourceToInbox } from './add-resource-to-inbox'
+  addResourceToInbox,
+  type ResourceCustomizer,
+} from './add-resource-to-inbox'
+import { getTagsSchema, type TagsForAISchema } from './get-tags-schema'
 import {
   getChannel,
   getChannelVideos,
@@ -27,9 +27,11 @@ export class AiError extends Data.TaggedError('AiError')<{
 const processVideo = ({
   video,
   transcript,
-  tags,
+  tagsSchema,
+  customizer,
 }: VideoWithTranscript & {
-  tags: (typeof TagMetadata.Type & { handle: string })[]
+  tagsSchema: TagsForAISchema
+  customizer?: ResourceCustomizer | undefined
 }) =>
   Effect.gen(function* () {
     const handle = slugify(
@@ -38,42 +40,18 @@ const processVideo = ({
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
 
-    // If already exists outside triage, skip
-    const inboxExists = yield* fs.exists(
-      path.join(
-        'scripts/resource-library-bootstrap/resources/inbox',
-        `${handle}.md`,
+    const existingFiles = yield* Effect.all(
+      Object.values(SCRIPT_PATHS.resources).map((folder) =>
+        fs.exists(path.join(folder, `${handle}.md`)),
       ),
     )
-    const processedExists = yield* fs.exists(
-      path.join(
-        'scripts/resource-library-bootstrap/resources/processed',
-        `${handle}.md`,
-      ),
-    )
-    const triageExists = yield* fs.exists(
-      path.join(
-        'scripts/resource-library-bootstrap/resources/triage',
-        `${handle}.md`,
-      ),
-    )
-    if (inboxExists || processedExists || triageExists) {
+    if (existingFiles.some(Boolean)) {
       return
     }
 
     yield* Effect.log(`Processing video: ${video.snippet.title}`)
     const SCHEMA = z.object({
-      tags: z.optional(
-        z.array(
-          z.union(
-            tags.map((t) =>
-              z.literal(t.handle, { description: t.names.join(', ') }),
-            ) as unknown as Readonly<
-              [ZodLiteral<string>, ZodLiteral<string>, ...ZodLiteral<string>[]]
-            >,
-          ),
-        ),
-      ),
+      tags: z.optional(tagsSchema.schema),
     })
 
     const highestResThumbnail = Object.entries(video.snippet.thumbnails).sort(
@@ -89,8 +67,9 @@ const processVideo = ({
       description: video.snippet.description,
       handle: handle,
       content: transcript.map((t) => t.text).join(' '),
-      inboxFolder: 'scripts/resource-library-bootstrap/resources/triage',
+      inboxFolder: SCRIPT_PATHS.resources.triage,
     }
+
     const result = yield* Effect.tryPromise({
       try: () =>
         generateObject({
@@ -104,7 +83,6 @@ const processVideo = ({
         Transcrição:
         
         ${content.content}
-        
         `,
         }),
       catch: (error) =>
@@ -112,12 +90,25 @@ const processVideo = ({
           cause: error,
           message: `Failed to generate tags for video ${content.title}`,
         }),
-    })
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.logError(`[video] ${content.title}:`, error),
+      ),
+      Effect.catchAll(() => Effect.succeed({ object: { tags: undefined } })),
+    )
 
-    yield* addResourceToInbox({ ...content, tags: result.object.tags })
+    const filePath = yield* addResourceToInbox({
+      ...content,
+      tags: result.object.tags,
+      customizer,
+    })
+    yield* Effect.logInfo(`✅ [video] added to ${filePath}`)
   })
 
-export const processChannelVideos = (channelURL: string) =>
+export const processChannelVideos = (
+  channelURL: string,
+  customizer?: ResourceCustomizer,
+) =>
   Effect.gen(function* () {
     const channel = yield* getChannel(channelURL)
     const videos = yield* getChannelVideos(channel)
@@ -126,15 +117,10 @@ export const processChannelVideos = (channelURL: string) =>
     yield* Effect.log(
       `Processing ${withTranscript.length} videos from channel ${channelURL}`,
     )
-    const tagFiles = yield* Effect.tryPromise(() =>
-      glob('scripts/resource-library-bootstrap/tags/inbox/**/*.md'),
-    )
-    const tags = yield* Effect.all(tagFiles.map(processTagFile), {
-      concurrency: 'unbounded',
-    })
 
+    const tagsSchema = yield* getTagsSchema
     yield* Effect.all(
-      withTranscript.map((v) => processVideo({ ...v, tags })),
+      withTranscript.map((v) => processVideo({ ...v, tagsSchema, customizer })),
       { concurrency: 1 },
     )
   })
