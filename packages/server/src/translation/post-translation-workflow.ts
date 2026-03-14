@@ -13,7 +13,7 @@ import {
   TiptapDocument,
   tiptapFromHtml,
 } from "@gororobas/domain"
-import { Effect, Option, Schema } from "effect"
+import { Duration, Effect, Option, Schema } from "effect"
 import { Activity, Workflow } from "effect/unstable/workflow"
 
 import { SystemUpsertTranslation } from "../posts/post-repository-inputs.js"
@@ -63,29 +63,50 @@ export const PostTranslationWorkflowLayer = PostTranslationWorkflow.toLayer(
 
     const repository = yield* PostsRepository
 
-    const post = yield* repository.findPostRowById(payload.postId).pipe(
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.fail(new PostNotFoundError({ id: payload.postId })),
-          onSome: Effect.succeed,
-        }),
-      ),
-    )
-
     yield* Activity.make({
       name: "persist",
       success: Schema.Void,
       error: Schema.Unknown,
-      execute: repository.updatePost(
-        SystemUpsertTranslation.makeUnsafe({
-          commit,
-          expectedCurrentCrdtFrontier: post.currentCrdtFrontier,
-          postId: payload.postId,
-          sourceLocale: payload.sourceLocale,
-          targetLocale: payload.targetLocale,
-          translatedContent: tiptapFromHtml(translationResult.html),
-        }),
-      ),
+      execute: Effect.gen(function* () {
+        const translatedContent = tiptapFromHtml(translationResult.html)
+
+        const persistWithRetry = (
+          remainingAttempts: number,
+        ): Effect.Effect<void, unknown, unknown> =>
+          Effect.gen(function* () {
+            const currentPost = yield* repository.findPostRowById(payload.postId).pipe(
+              Effect.flatMap(
+                Option.match({
+                  onNone: () => Effect.fail(new PostNotFoundError({ id: payload.postId })),
+                  onSome: Effect.succeed,
+                }),
+              ),
+            )
+
+            return yield* repository
+              .updatePost(
+                SystemUpsertTranslation.makeUnsafe({
+                  commit,
+                  expectedCurrentCrdtFrontier: currentPost.currentCrdtFrontier,
+                  postId: payload.postId,
+                  sourceLocale: payload.sourceLocale,
+                  targetLocale: payload.targetLocale,
+                  translatedContent,
+                }),
+              )
+              .pipe(
+                Effect.catchTag("PostConcurrentUpdateError", (error) =>
+                  remainingAttempts > 0
+                    ? Effect.sleep(Duration.millis(100)).pipe(
+                        Effect.flatMap(() => persistWithRetry(remainingAttempts - 1)),
+                      )
+                    : Effect.fail(error),
+                ),
+              )
+          })
+
+        yield* persistWithRetry(3)
+      }),
     })
 
     return null
