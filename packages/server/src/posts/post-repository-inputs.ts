@@ -1,5 +1,6 @@
 import {
   Locale,
+  LoroDocFrontier,
   PersonId,
   SourcePostData,
   SystemCommit,
@@ -10,12 +11,14 @@ import { Schema } from "effect"
 
 export const HumanUpdatePtContent = Schema.TaggedStruct("HumanUpdatePtContent", {
   authorId: PersonId,
+  expectedCurrentCrdtFrontier: LoroDocFrontier,
   postId: PostId,
   content: TiptapDocument,
 })
 export type HumanUpdatePtContent = typeof HumanUpdatePtContent.Type
 
 export const SystemUpsertTranslation = Schema.TaggedStruct("SystemUpsertTranslation", {
+  expectedCurrentCrdtFrontier: LoroDocFrontier,
   postId: PostId,
   sourceLocale: Locale,
   targetLocale: Locale,
