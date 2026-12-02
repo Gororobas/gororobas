@@ -1,0 +1,54 @@
+{
+  "$schema": "https://jazz.tools/schemas/jazz.app.v1.json",
+  "$generated": {
+    "by": "jazz-tools generate from schema.ts — edit the TypeScript, not this file",
+    "sha256": "98149ccc268a0cb8e59a400f33517e7b169c4de3c43255704fba81276606ed2b"
+  },
+  "tables": {
+    "articles": {
+      "columns": {
+        "articleId": "string",
+        "kind": "string",
+        "legacyHandle": "string?",
+        "createdAtMs": "float"
+      }
+    },
+    "claimEvents": {
+      "columns": {
+        "claimId": "string",
+        "articleId": "string",
+        "claimType": "string",
+        "authorProfileId": "string?",
+        "claimedAtMs": "float",
+        "contextJson": { "json": true, "optional": true },
+        "note": "string?",
+        "dataJson": { "json": true }
+      },
+      "indexes": [["articleId", "$createdAt"]]
+    },
+    "externalDataObservations": {
+      "columns": {
+        "observationId": "string",
+        "articleId": "string",
+        "provider": "string",
+        "entityObservedId": "string",
+        "observedAtMs": "float",
+        "outcomeJson": { "json": true }
+      },
+      "indexes": [
+        ["entityObservedId", "$createdAt"],
+        ["articleId", "$createdAt"]
+      ]
+    },
+    "profiles": {
+      "columns": {
+        "profileId": "string",
+        "handle": "string",
+        "name": "string",
+        "bio": "string?",
+        "location": "string?",
+        "photoAssetId": "string?"
+      }
+    }
+  }
+}

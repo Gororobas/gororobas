@@ -1,0 +1,37 @@
+{
+  "name": "@gororobas/claims-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@effect/platform-browser": "catalog:",
+    "@effect/ui": "catalog:",
+    "@effect/ui-kit": "catalog:",
+    "@fontsource-variable/alan-sans": "^5.3.1",
+    "@gororobas/claims-domain": "workspace:^",
+    "@gororobas/domain": "workspace:^",
+    "@pleat/core": "github:Manzanita-Research/pleat#a732e0b1a264ea45f9e538d51ee2aa1c29842e09&path:packages/core",
+    "@pleat/ui": "github:Manzanita-Research/pleat#a732e0b1a264ea45f9e538d51ee2aa1c29842e09&path:packages/ui",
+    "blobatar": "^2.7.0",
+    "effect": "catalog:",
+    "effect-units": "catalog:",
+    "jazz-tools": "catalog:",
+    "loro-crdt": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/ui-devtools": "catalog:",
+    "@effect/vitest": "catalog:",
+    "happy-dom": "^20.14.6",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

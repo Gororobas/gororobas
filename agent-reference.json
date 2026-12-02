@@ -1,0 +1,24 @@
+{
+  "references": {
+    "@effect/ui": {
+      "source": "github:Effect-TS/ui#9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
+      "description": "Effect UI framework (@effect/ui, @effect/ui-kit, @effect/ui-devtools) — LLMS.md and source code for components, commands, queries, subscriptions, router, and DOM host"
+    },
+    "pleat-ui": {
+      "source": "./repos/pleat-ui",
+      "description": "Pleat 0.2 (PR #41) retargeted at @effect/ui (@pleat/ui and @pleat-ui/core)"
+    },
+    "effect-traits": {
+      "source": "github:devinjameson/effect-traits",
+      "description": "Devin Jameson's curated Effect and Effect UI coding traits (.agents/traits/*.md)"
+    },
+    "anti-slop": {
+      "source": "github:k-mistele/anti-slop",
+      "description": "Strict Oxlint anti-slop, Effect, Martin Fowler, landmines, ai-guard, and Jev rules"
+    },
+    "jazz-tools": {
+      "source": "npm:jazz-tools@2.0.0-beta.7",
+      "description": "Jazz 2.0 Beta (s.defineSchema, s.table, definePermissions, jazz-tools/backend, local-first client)"
+    }
+  }
+}

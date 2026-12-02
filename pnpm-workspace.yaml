@@ -15,14 +15,17 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  "@effect/ai-openai-compat": ^4.1.2
+  "@effect/ai-openai-compat": ^4.1.7
   # Pinned: newer releases require a newer `effect` peer than the one installed.
-  "@effect/atom-react": 4.1.2
-  "@effect/opentelemetry": ^4.1.2
-  "@effect/platform-browser": ^4.1.2
-  "@effect/platform-node": ^4.1.2
-  "@effect/sql-sqlite-node": ^4.1.2
-  "@effect/vitest": ^4.1.2
+  "@effect/atom-react": 4.1.7
+  "@effect/opentelemetry": ^4.1.7
+  "@effect/platform-browser": ^4.1.7
+  "@effect/platform-node": ^4.1.7
+  "@effect/sql-sqlite-node": ^4.1.7
+  "@effect/ui": https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c827
+  "@effect/ui-devtools": https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@9a74c827
+  "@effect/ui-kit": https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c827
+  "@effect/vitest": ^4.1.7
   "@lingui/cli": 6.12.0
   "@lingui/core": 6.12.0
   "@lingui/format-po": 6.12.0
@@ -35,10 +38,11 @@ catalog:
   "@types/node": ^26.6.5
   "@yielded/auth": "0.1.0-beta.47"
   "@yielded/auth-persistence": "0.1.0-beta.47"
-  effect: ^4.1.2
+  effect: ^4.1.7
   effect-units: ^1.0.1
   foldkit: 0.170.0-canary.54f8bcd443b4
   glob: ^13.0.6
+  jazz-tools: 2.0.0-beta.7
   loro-crdt: ^1.16.4
   loro-prosemirror: ^0.4.4
   nanoid: ^6.0.2
@@ -49,6 +53,17 @@ catalog:
   vite-plus: 1.1.0
 
 minimumReleaseAgeExclude:
+  - effect@4.1.7
+  - "@effect/platform-node@4.1.7"
+  - "@effect/platform-browser@4.1.7"
+  - "@effect/opentelemetry@4.1.7"
+  - "@effect/vitest@4.1.7"
+  - "@effect/ai-openai-compat@4.1.7"
+  - "@effect/sql-sqlite-node@4.1.7"
+  - "@effect/atom-react@4.1.7"
+  - jazz-tools@2.0.0-beta.7
+  - jazz-wasm@2.0.0-beta.7
+  - jazz-napi@2.0.0-beta.7
   - "@yielded/auth-persistence@0.1.0-beta.47"
   - "@yielded/auth@0.1.0-beta.47"
   - "@yielded/jose@0.1.0-beta.47"
@@ -69,6 +84,17 @@ minimumReleaseAgeExclude:
   - "@tsrs/linux-x64-musl@0.21.0-ts7.1.0-beta"
   - "@tsrs/win32-x64@0.21.0-ts7.1.0-beta"
   - tsrs@0.21.0-ts7.1.0-beta
+  - "@ai-sdk/gateway@4.0.160"
+  - "@ai-sdk/provider-utils@5.0.87"
+  - "@ai-sdk/provider@4.0.40"
+  - "@ai-sdk/typesafe-ai@3.0.46"
+  - "@garden-co/jazz-napi-darwin-arm64@2.0.0-beta.7"
+  - "@garden-co/jazz-napi-darwin-x64@2.0.0-beta.7"
+  - "@garden-co/jazz-napi-linux-arm64-gnu@2.0.0-beta.7"
+  - "@garden-co/jazz-napi-linux-x64-gnu@2.0.0-beta.7"
+  - "@garden-co/jazz-napi-win32-x64-msvc@2.0.0-beta.7"
+  - ai@7.0.187
+  - eslint-plugin-ai-guard@1.4.8
 
 nodeLinker: hoisted
 

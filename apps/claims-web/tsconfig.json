@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": ".tsbuildinfo/type-check.tsbuildinfo",
+    "paths": {
+      "@gororobas/domain": ["../../packages/domain/src/index.ts"],
+      "@gororobas/domain/*": ["../../packages/domain/src/*.ts"],
+      "@gororobas/claims-domain": ["../../packages/claims-domain/src/index.ts"],
+      "@gororobas/claims-domain/*": ["../../packages/claims-domain/src/*.ts"]
+    },
+    "customConditions": ["@pleat/source"],
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src/**/*", "test/**/*"]
+}
