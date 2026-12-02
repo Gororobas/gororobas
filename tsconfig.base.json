@@ -36,6 +36,8 @@
       "@gororobas/domain": ["./packages/domain/src/index.js"],
       "@gororobas/domain/*": ["./packages/domain/src/*.js"],
       "@gororobas/domain/test/*": ["./packages/domain/test/*.js"],
+      "@gororobas/claims-domain": ["./packages/claims-domain/src/index.js"],
+      "@gororobas/claims-domain/*": ["./packages/claims-domain/src/*.js"],
       "@gororobas/effect-bdd": ["./packages/effect-bdd/src/index.js"],
       "@gororobas/effect-bdd/*": ["./packages/effect-bdd/src/*.js"],
       "@gororobas/effect-bdd/test/*": ["./packages/effect-bdd/test/*.js"],

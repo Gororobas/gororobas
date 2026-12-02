@@ -1,0 +1,13 @@
+{
+  "$schema": "https://jazz.tools/schemas/jazz.permissions.v1.json",
+  "$generated": {
+    "by": "jazz-tools generate from schema.ts — edit the TypeScript, not this file",
+    "sha256": "6af90c8dbe4c870a63a3890a581c1059436654fe29b28f4de9f3a21886a1f7d6"
+  },
+  "tables": {
+    "articles": { "read": "true" },
+    "claimEvents": { "read": "true" },
+    "externalDataObservations": { "read": "true" },
+    "profiles": { "read": "true" }
+  }
+}

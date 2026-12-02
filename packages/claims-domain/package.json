@@ -1,0 +1,25 @@
+{
+  "name": "@gororobas/claims-domain",
+  "version": "0.0.0",
+  "description": "Claim-based wiki schemas, Jazz table contracts, and shared API definitions",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest",
+    "jazz:generate": "jazz-tools generate --schema src/jazz/schema.ts"
+  },
+  "dependencies": {
+    "@gororobas/domain": "workspace:^",
+    "effect": "catalog:",
+    "jazz-tools": "catalog:",
+    "loro-crdt": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

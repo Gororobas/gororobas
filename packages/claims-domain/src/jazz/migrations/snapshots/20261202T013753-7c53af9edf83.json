@@ -1,0 +1,191 @@
+{
+  "articles": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "articleId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "kind",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "legacyHandle",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Double"
+        },
+        "name": "createdAtMs",
+        "nullable": false
+      }
+    ]
+  },
+  "claimEvents": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "claimId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "articleId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "claimType",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "authorProfileId",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Double"
+        },
+        "name": "claimedAtMs",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Json"
+        },
+        "name": "contextJson",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "note",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Json"
+        },
+        "name": "dataJson",
+        "nullable": false
+      }
+    ],
+    "composite_indexes": [["articleId", "$createdAt"]]
+  },
+  "externalDataObservations": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "observationId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "articleId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "provider",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "entityObservedId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Double"
+        },
+        "name": "observedAtMs",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Json"
+        },
+        "name": "outcomeJson",
+        "nullable": false
+      }
+    ],
+    "composite_indexes": [
+      ["articleId", "$createdAt"],
+      ["entityObservedId", "$createdAt"]
+    ]
+  },
+  "profiles": {
+    "columns": [
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "profileId",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "handle",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "name",
+        "nullable": false
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "bio",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "location",
+        "nullable": true
+      },
+      {
+        "column_type": {
+          "type": "Text"
+        },
+        "name": "photoAssetId",
+        "nullable": true
+      }
+    ]
+  }
+}

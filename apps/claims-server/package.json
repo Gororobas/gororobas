@@ -1,0 +1,33 @@
+{
+  "name": "@gororobas/claims-server",
+  "version": "0.0.0",
+  "description": "Effect + Jazz 2.0 Beta backend for the claim-based wiki prototype",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "start": "tsx --env-file-if-exists=../../.env src/main.ts",
+    "migrate:gel": "tsx --env-file-if-exists=../../.env src/migration/cli.ts",
+    "type-check": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@effect/opentelemetry": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@gororobas/claims-domain": "workspace:^",
+    "@gororobas/domain": "workspace:^",
+    "@gororobas/migration": "workspace:^",
+    "@maple-dev/effect-sdk": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.222.0",
+    "@opentelemetry/sdk-logs": "^0.222.0",
+    "@opentelemetry/sdk-metrics": "^2.12.0",
+    "@opentelemetry/sdk-trace-base": "^2.12.0",
+    "@opentelemetry/sdk-trace-node": "^2.12.0",
+    "effect": "catalog:",
+    "jazz-tools": "catalog:",
+    "loro-crdt": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}
