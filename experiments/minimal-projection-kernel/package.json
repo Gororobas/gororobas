@@ -1,0 +1,10 @@
+{
+  "name": "@gororobas/minimal-projection-kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "type-check": "pnpm exec tsc --noEmit -p tsconfig.json",
+    "test": "pnpm exec vitest --run --config vitest.config.ts"
+  }
+}
