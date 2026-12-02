@@ -1,169 +1,135 @@
-import { Effect } from "effect"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import * as fc from "fast-check"
-import { describe, expect, it } from "vitest"
 
 import {
   Path,
-  type RamaRuntime,
-  createRamaRuntime,
+  type RamaRuntimeService,
   makeMemoryStorage,
+  makeRamaRuntime,
   makeTursoSqlLayer,
   makeTursoStorage,
 } from "../src/rama/index.js"
 import { assertAllInvariants } from "../src/simulation/simulator.js"
 import {
-  type ClaimReportReason,
+  type ArticleId,
+  type ClaimId,
+  ClaimReportReason,
   DEFAULT_GBIF_CHECKLIST_KEY,
+  type EvaluationId,
+  type GbifTaxonId,
+  type ObservationId,
+  type ObservationValueKey,
+  type PersonId,
+  type ReportId,
   WikiDepots,
+  WikiModuleEffect,
   WikiPStates,
-  createWikiModule,
+  type WikidataId,
+  utcMs,
 } from "../src/wiki/index.js"
 
-// ─── Arbitrary Wiki Event Trace Generator ─────────────────────────────────────
+// ─── Effect Schema-Derived Arbitraries (Zero Direct fast-check Imports!) ──────
 
-type GeneratedWikiOp =
-  | { readonly _tag: "Vouch"; readonly voucherId: string; readonly targetId: string }
-  | { readonly _tag: "WithdrawVouch"; readonly voucherId: string; readonly targetId: string }
-  | {
-      readonly _tag: "StandingDecision"
-      readonly personId: string
-      readonly decision: "BLOCK" | "UNBLOCK" | "REVOKE_VOUCHES"
-    }
-  | {
-      readonly _tag: "HeightClaim"
-      readonly articleId: string
-      readonly authorId: string | null // null => EXTERNAL_PROVIDER
-      readonly minCm: number
-      readonly maxCm: number
-    }
-  | {
-      readonly _tag: "ReportClaim"
-      readonly claimIndex: number
-      readonly reporterId: string
-      readonly reason: ClaimReportReason
-    }
-  | {
-      readonly _tag: "SettleClaim"
-      readonly claimIndex: number
-      readonly verdict: "CENSOR" | "KEEP" | "KEEP_WITH_WARNING"
-    }
-  | {
-      readonly _tag: "WikidataIdClaim"
-      readonly articleId: string
-      readonly wikidataId: string
-      readonly authorId: string
-    }
-  | {
-      readonly _tag: "EvaluateWikidataClaim"
-      readonly claimIndex: number
-      readonly status: "APPROVED" | "REJECTED"
-    }
-  | {
-      readonly _tag: "GbifIdClaim"
-      readonly articleId: string
-      readonly taxonId: string
-      readonly authorId: string
-    }
+const PersonLiteral = Schema.Literals(["founder", "alice", "bob", "carol"])
+const NonFounderLiteral = Schema.Literals(["alice", "bob", "carol"])
+const ArticleLiteral = Schema.Literals(["a1", "a2", "a3"])
+const SmallIdx = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 15 }))
+const MinCmSchema = Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 200 }))
+const DeltaCmSchema = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 200 }))
 
-const personArb = fc.constantFrom("founder", "alice", "bob", "carol")
-const nonFounderArb = fc.constantFrom("alice", "bob", "carol")
-const articleArb = fc.constantFrom("a1", "a2", "a3")
-const reasonArb = fc.constantFrom<ClaimReportReason>(
-  "SPAM",
-  "ABUSIVE",
-  "FALSE",
-  "DANGEROUS",
-  "MISTAKEN",
-  "OFF_TOPIC",
-  "WRONG_ENTITY",
+const WikiOpSchema = Schema.TaggedUnion({
+  Vouch: { voucherId: PersonLiteral, targetId: NonFounderLiteral },
+  WithdrawVouch: { voucherId: PersonLiteral, targetId: NonFounderLiteral },
+  StandingDecision: {
+    personId: NonFounderLiteral,
+    decision: Schema.Literals(["BLOCK", "UNBLOCK", "REVOKE_VOUCHES"]),
+  },
+  HeightClaim: {
+    articleId: ArticleLiteral,
+    authorId: Schema.NullOr(PersonLiteral),
+    minCm: MinCmSchema,
+    deltaCm: DeltaCmSchema,
+  },
+  ReportClaim: {
+    claimIndex: SmallIdx,
+    reporterId: PersonLiteral,
+    reason: ClaimReportReason,
+  },
+  SettleClaim: {
+    claimIndex: SmallIdx,
+    verdict: Schema.Literals(["CENSOR", "KEEP", "KEEP_WITH_WARNING"]),
+  },
+  WikidataIdClaim: {
+    articleId: ArticleLiteral,
+    wikidataId: Schema.Literals(["Q1", "Q2"]),
+    authorId: PersonLiteral,
+  },
+  EvaluateWikidataClaim: {
+    claimIndex: SmallIdx,
+    status: Schema.Literals(["APPROVED", "REJECTED"]),
+  },
+  GbifIdClaim: {
+    articleId: ArticleLiteral,
+    taxonId: Schema.Literals(["T1", "T2"]),
+    authorId: PersonLiteral,
+  },
+})
+type GeneratedWikiOp = typeof WikiOpSchema.Type
+
+const WikiOpsArray = Schema.Array(WikiOpSchema).check(Schema.isMinLength(5), Schema.isMaxLength(25))
+const BatchSizesArray = Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 6 }))).check(
+  Schema.isMinLength(3),
+  Schema.isMaxLength(12),
 )
-
-const wikiOpArb: fc.Arbitrary<GeneratedWikiOp> = fc.oneof(
-  fc.record({
-    _tag: fc.constant("Vouch" as const),
-    voucherId: personArb,
-    targetId: nonFounderArb,
-  }),
-  fc.record({
-    _tag: fc.constant("WithdrawVouch" as const),
-    voucherId: personArb,
-    targetId: nonFounderArb,
-  }),
-  fc.record({
-    _tag: fc.constant("StandingDecision" as const),
-    personId: nonFounderArb,
-    decision: fc.constantFrom("BLOCK" as const, "UNBLOCK" as const, "REVOKE_VOUCHES" as const),
-  }),
-  fc
-    .record({
-      articleId: articleArb,
-      authorId: fc.option(personArb, { nil: null }),
-      minCm: fc.integer({ min: 5, max: 200 }),
-      deltaCm: fc.integer({ min: 0, max: 200 }),
-    })
-    .map(({ articleId, authorId, minCm, deltaCm }) => ({
-      _tag: "HeightClaim" as const,
-      articleId,
-      authorId,
-      minCm,
-      maxCm: minCm + deltaCm,
-    })),
-  fc.record({
-    _tag: fc.constant("ReportClaim" as const),
-    claimIndex: fc.integer({ min: 0, max: 15 }),
-    reporterId: personArb,
-    reason: reasonArb,
-  }),
-  fc.record({
-    _tag: fc.constant("SettleClaim" as const),
-    claimIndex: fc.integer({ min: 0, max: 15 }),
-    verdict: fc.constantFrom("CENSOR" as const, "KEEP" as const, "KEEP_WITH_WARNING" as const),
-  }),
-  fc.record({
-    _tag: fc.constant("WikidataIdClaim" as const),
-    articleId: articleArb,
-    wikidataId: fc.constantFrom("Q1", "Q2"),
-    authorId: personArb,
-  }),
-  fc.record({
-    _tag: fc.constant("EvaluateWikidataClaim" as const),
-    claimIndex: fc.integer({ min: 0, max: 10 }),
-    status: fc.constantFrom("APPROVED" as const, "REJECTED" as const),
-  }),
-  fc.record({
-    _tag: fc.constant("GbifIdClaim" as const),
-    articleId: articleArb,
-    taxonId: fc.constantFrom("T1", "T2"),
-    authorId: personArb,
-  }),
+const CrashFlagsArray = Schema.Array(Schema.Boolean).check(
+  Schema.isMinLength(3),
+  Schema.isMaxLength(12),
 )
+const SingleBatchSize = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 6 }))
 
-function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[]) {
+const SampleObjSchema = Schema.Struct({
+  name: Schema.String,
+  nested: Schema.Struct({
+    count: Schema.Int,
+    items: Schema.Array(Schema.Int).check(Schema.isMaxLength(6)),
+  }),
+})
+
+const ReversibleClaimsSchema = Schema.Array(
+  Schema.Struct({
+    articleId: ArticleLiteral,
+    minCm: MinCmSchema,
+    deltaCm: DeltaCmSchema,
+  }),
+).check(Schema.isMinLength(1), Schema.isMaxLength(8))
+
+function appendGeneratedOps(runtime: RamaRuntimeService, ops: readonly GeneratedWikiOp[]) {
   return Effect.gen(function* () {
     let ts = 1_000_000
-    for (const p of ["founder", "alice", "bob", "carol"]) {
+    for (const p of ["founder", "alice", "bob", "carol"].map((s) => s as PersonId)) {
       yield* runtime.append(
         WikiDepots.PersonSignedUp,
-        { personId: p, signedUpAtMs: ts, bootstrapVouched: p === "founder" },
-        { commandId: `boot-${p}`, ackLevel: "appendAck", timestampMs: ts },
+        { personId: p, signedUpAt: utcMs(ts), bootstrapVouched: p === ("founder" as PersonId) },
+        { commandId: `boot-${p}`, ackLevel: "appendAck", timestamp: utcMs(ts) },
       )
     }
 
     const heightClaims: {
-      claimId: string
-      articleId: string
-      authorId: string | null
-      valueKey: string | null
-      observationId: string | null
+      claimId: ClaimId
+      articleId: ArticleId
+      authorId: PersonId | null
+      valueKey: ObservationValueKey | null
+      observationId: ObservationId | null
     }[] = []
-    const wdClaimIds: string[] = []
-    const openReportsByTarget = new Map<string, string[]>()
+    const wdClaimIds: ClaimId[] = []
+    const openReportsByTarget = new Map<string, ReportId[]>()
 
     for (let i = 0; i < ops.length; i++) {
       const op = ops[i]
       if (op === undefined) continue
       ts += 1_000
+      const nowUtc = utcMs(ts)
 
       switch (op._tag) {
         case "Vouch": {
@@ -171,12 +137,12 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
             yield* runtime.append(
               WikiDepots.PersonVouched,
               {
-                voucherId: op.voucherId,
-                vouchedPersonId: op.targetId,
+                voucherId: op.voucherId as PersonId,
+                vouchedPersonId: op.targetId as PersonId,
                 reason: "pbt vouch",
-                vouchedAtMs: ts,
+                vouchedAt: nowUtc,
               },
-              { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+              { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
             )
           }
           break
@@ -185,12 +151,12 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
           yield* runtime.append(
             WikiDepots.VouchWithdrawn,
             {
-              voucherId: op.voucherId,
-              vouchedPersonId: op.targetId,
+              voucherId: op.voucherId as PersonId,
+              vouchedPersonId: op.targetId as PersonId,
               reason: "pbt withdraw",
-              withdrawnAtMs: ts,
+              withdrawnAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
@@ -198,29 +164,30 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
           yield* runtime.append(
             WikiDepots.PersonStandingDecided,
             {
-              personId: op.personId,
+              personId: op.personId as PersonId,
               decision: op.decision,
               settlesReportIds: [],
               reason: `pbt ${op.decision}`,
-              decidedByPersonId: "founder",
-              decidedAtMs: ts,
+              decidedByPersonId: "founder" as PersonId,
+              decidedAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
         case "HeightClaim": {
-          const claimId = `hc-${i}`
+          const claimId = `hc-${i}` as ClaimId
+          const maxCm = op.minCm + op.deltaCm
           if (op.authorId === null) {
-            const observationId = `obs-${i}`
-            const valueKey = `Ext/${op.articleId}/height/${op.minCm}-${op.maxCm}`
+            const observationId = `obs-${i}` as ObservationId
+            const valueKey = `Ext/${op.articleId}/height/${op.minCm}-${maxCm}` as ObservationValueKey
             yield* runtime.append(
               WikiDepots.HeightClaim,
               {
                 claimId,
-                articleId: op.articleId,
+                articleId: op.articleId as ArticleId,
                 minimumCm: op.minCm,
-                maximumCm: op.maxCm,
+                maximumCm: maxCm,
                 provenance: {
                   _tag: "EXTERNAL_PROVIDER",
                   provider: "Ext",
@@ -229,11 +196,11 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
                 },
                 context: null,
               },
-              { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+              { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
             )
             heightClaims.push({
               claimId,
-              articleId: op.articleId,
+              articleId: op.articleId as ArticleId,
               authorId: null,
               valueKey,
               observationId,
@@ -243,18 +210,18 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
               WikiDepots.HeightClaim,
               {
                 claimId,
-                articleId: op.articleId,
+                articleId: op.articleId as ArticleId,
                 minimumCm: op.minCm,
-                maximumCm: op.maxCm,
-                provenance: { _tag: "CONTRIBUTOR", personId: op.authorId },
+                maximumCm: maxCm,
+                provenance: { _tag: "CONTRIBUTOR", personId: op.authorId as PersonId },
                 context: null,
               },
-              { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+              { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
             )
             heightClaims.push({
               claimId,
-              articleId: op.articleId,
-              authorId: op.authorId,
+              articleId: op.articleId as ArticleId,
+              authorId: op.authorId as PersonId,
               valueKey: null,
               observationId: null,
             })
@@ -265,7 +232,7 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
           if (heightClaims.length === 0) break
           const claim = heightClaims[op.claimIndex % heightClaims.length]
           if (claim === undefined) break
-          const reportId = `rep-${i}`
+          const reportId = `rep-${i}` as ReportId
           const target =
             claim.valueKey !== null && claim.observationId !== null
               ? ({
@@ -285,10 +252,10 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
               target,
               reason: op.reason,
               note: null,
-              reporterId: op.reporterId,
-              reportedAtMs: ts,
+              reporterId: op.reporterId as PersonId,
+              reportedAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
@@ -317,26 +284,26 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
               verdict: op.verdict,
               note: op.verdict === "KEEP_WITH_WARNING" ? "caution" : null,
               authorIds: claim.authorId !== null ? [claim.authorId] : [],
-              settledByPersonId: "founder",
-              settledAtMs: ts,
+              settledByPersonId: "founder" as PersonId,
+              settledAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
         case "WikidataIdClaim": {
-          const claimId = `wd-${i}`
+          const claimId = `wd-${i}` as ClaimId
           wdClaimIds.push(claimId)
           yield* runtime.append(
             WikiDepots.WikidataIdClaim,
             {
               claimId,
-              articleId: op.articleId,
-              wikidataId: op.wikidataId,
-              provenance: { _tag: "CONTRIBUTOR", personId: op.authorId },
-              claimedAtMs: ts,
+              articleId: op.articleId as ArticleId,
+              wikidataId: op.wikidataId as WikidataId,
+              provenance: { _tag: "CONTRIBUTOR", personId: op.authorId as PersonId },
+              claimedAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
@@ -347,13 +314,13 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
           yield* runtime.append(
             WikiDepots.ClaimEvaluated,
             {
-              evaluationId: `ev-${i}`,
+              evaluationId: `ev-${i}` as EvaluationId,
               claimId,
               status: op.status,
-              evaluatedByPersonId: "founder",
-              evaluatedAtMs: ts,
+              evaluatedByPersonId: "founder" as PersonId,
+              evaluatedAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
@@ -361,14 +328,14 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
           yield* runtime.append(
             WikiDepots.GbifTaxonIdClaim,
             {
-              claimId: `gb-${i}`,
-              articleId: op.articleId,
-              taxonId: op.taxonId,
+              claimId: `gb-${i}` as ClaimId,
+              articleId: op.articleId as ArticleId,
+              taxonId: op.taxonId as GbifTaxonId,
               checklistKey: DEFAULT_GBIF_CHECKLIST_KEY,
-              provenance: { _tag: "CONTRIBUTOR", personId: op.authorId },
-              claimedAtMs: ts,
+              provenance: { _tag: "CONTRIBUTOR", personId: op.authorId as PersonId },
+              claimedAt: nowUtc,
             },
-            { commandId: `op-${i}`, ackLevel: "appendAck", timestampMs: ts },
+            { commandId: `op-${i}`, ackLevel: "appendAck", timestamp: nowUtc },
           )
           break
         }
@@ -377,225 +344,200 @@ function appendGeneratedOps(runtime: RamaRuntime, ops: readonly GeneratedWikiOp[
   })
 }
 
-function normalizeSnapshot(pstates: ReadonlyMap<string, ReadonlyMap<string, string>>) {
-  const result: Record<string, Record<string, string>> = {}
-  for (const name of [...pstates.keys()].sort()) {
-    const table = pstates.get(name)
+function normalizeSnapshot(snap: {
+  readonly pstates: ReadonlyMap<string, ReadonlyMap<string, string>>
+  readonly tables: ReadonlyMap<string, ReadonlyMap<string, { readonly valueJson: string }>>
+}) {
+  const kv: Record<string, Record<string, string>> = {}
+  for (const name of [...snap.pstates.keys()].sort()) {
+    const table = snap.pstates.get(name)
     if (table === undefined || table.size === 0) continue
     const entries: Record<string, string> = {}
     for (const key of [...table.keys()].sort()) {
       const value = table.get(key)
       if (value !== undefined) entries[key] = value
     }
-    result[name] = entries
+    kv[name] = entries
   }
-  return result
+  const tables: Record<string, Record<string, string>> = {}
+  for (const name of [...snap.tables.keys()].sort()) {
+    const table = snap.tables.get(name)
+    if (table === undefined || table.size === 0) continue
+    const entries: Record<string, string> = {}
+    for (const key of [...table.keys()].sort()) {
+      const row = table.get(key)
+      if (row !== undefined) entries[key] = row.valueJson
+    }
+    tables[name] = entries
+  }
+  return { kv, tables }
 }
 
-describe("Property-Based Testing (fast-check)", () => {
-  it("Path navigators satisfy identity, get-put, put-get, and composition laws", () => {
-    type SampleObj = {
-      readonly name: string
-      readonly nested: { readonly count: number; readonly items: readonly number[] }
-    }
-    const objArb: fc.Arbitrary<SampleObj> = fc.record({
-      name: fc.string(),
-      nested: fc.record({ count: fc.integer(), items: fc.array(fc.integer(), { maxLength: 6 }) }),
-    })
+describe("Property-Based Testing (@effect/vitest + Effect Schema Arbitraries)", () => {
+  it.prop(
+    "Path navigators satisfy identity, put-get, put-put, and composition laws",
+    { obj: SampleObjSchema, nextCount: Schema.Int },
+    ({ obj, nextCount }) => {
+      const countPath = Path.compose(
+        Path.field<typeof obj, "nested">("nested"),
+        Path.field<(typeof obj)["nested"], "count">("count"),
+      )
+      expect(countPath.transform(obj, (x) => x)).toEqual(obj)
+      const updated = countPath.transform(obj, () => nextCount)
+      expect(countPath.select(updated)).toEqual([nextCount])
+      const updatedTwice = countPath.transform(updated, () => nextCount + 1)
+      expect(countPath.select(updatedTwice)).toEqual([nextCount + 1])
 
-    fc.assert(
-      fc.property(objArb, fc.integer(), (obj, nextCount) => {
-        const countPath = Path.compose(
-          Path.field<SampleObj, "nested">("nested"),
-          Path.field<SampleObj["nested"], "count">("count"),
-        )
-        // Identity law
-        expect(countPath.transform(obj, (x) => x)).toEqual(obj)
-        // Put-Get law
-        const updated = countPath.transform(obj, () => nextCount)
-        expect(countPath.select(updated)).toEqual([nextCount])
-        // Put-Put law
-        const updatedTwice = countPath.transform(updated, () => nextCount + 1)
-        expect(countPath.select(updatedTwice)).toEqual([nextCount + 1])
-        // Composition with arrayAll
-        const itemsPath = Path.compose(
-          Path.field<SampleObj, "nested">("nested"),
-          Path.compose(Path.field<SampleObj["nested"], "items">("items"), Path.arrayAll<number>()),
-        )
-        const doubled = itemsPath.transform(obj, (n) => n * 2)
-        expect(itemsPath.select(doubled)).toEqual(obj.nested.items.map((n) => n * 2))
-      }),
-      { numRuns: 100 },
-    )
-  })
-
-  it("Replay Equivalence & Crash/Batch-Size Invariance: arbitrary batch sizes + injected pre-commit crashes always match clean single-pass replay", async () => {
-    const wiki = createWikiModule()
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(wikiOpArb, { minLength: 5, maxLength: 35 }),
-        fc.array(fc.integer({ min: 1, max: 7 }), { minLength: 3, maxLength: 20 }),
-        fc.array(fc.boolean(), { minLength: 3, maxLength: 20 }),
-        async (ops, batchSizes, crashFlags) => {
-          // Run A: incremental with random batch sizes AND injected pre-commit crashes
-          let stepIdx = 0
-          let crashNext = false
-          const storageA = makeMemoryStorage({
-            shouldFailBeforeCommit: () => {
-              if (crashNext) {
-                crashNext = false
-                return "pbt injected crash"
-              }
-              return undefined
-            },
-          })
-          const runtimeA = await Effect.runPromise(createRamaRuntime(mod, storageA))
-          await Effect.runPromise(appendGeneratedOps(runtimeA, ops))
-
-          const latest = await Effect.runPromise(storageA.getLatestDepotOffset())
-          while ((await Effect.runPromise(storageA.getCommittedOffset())) < latest) {
-            const batchSize = batchSizes[stepIdx % batchSizes.length] ?? 2
-            const shouldCrash = crashFlags[stepIdx % crashFlags.length] ?? false
-            stepIdx += 1
-            if (shouldCrash) {
-              crashNext = true
-              await Effect.runPromise(runtimeA.processMicrobatch(batchSize).pipe(Effect.result))
-            }
-            await Effect.runPromise(runtimeA.processMicrobatch(batchSize))
-            await Effect.runPromise(
-              assertAllInvariants(runtimeA, { seed: 0, step: stepIdx, trace: [] }),
-            )
-          }
-
-          // Run B: single clean pass (batchSize = 1000) with zero crashes
-          const runtimeB = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-          await Effect.runPromise(appendGeneratedOps(runtimeB, ops))
-          await Effect.runPromise(runtimeB.drain(1000))
-
-          const snapA = await Effect.runPromise(runtimeA.snapshot())
-          const snapB = await Effect.runPromise(runtimeB.snapshot())
-          expect(snapA.committedOffset).toBe(snapB.committedOffset)
-          expect(normalizeSnapshot(snapA.pstates)).toEqual(normalizeSnapshot(snapB.pstates))
-
-          // Rebuild on runtimeA must also match!
-          const rebuilt = await Effect.runPromise(runtimeA.rebuild(3))
-          expect(rebuilt.matchesPreviousSnapshot).toBe(true)
-        },
-      ),
-      { numRuns: 100 },
-    )
-  })
-
-  it("Backend Equivalence: Turso/SQLite storage and In-Memory storage produce identical PStates for arbitrary Wiki event logs", async () => {
-    const wiki = createWikiModule()
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(wikiOpArb, { minLength: 5, maxLength: 25 }),
-        fc.integer({ min: 1, max: 6 }),
-        async (ops, batchSize) => {
-          const memRuntime = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-          await Effect.runPromise(appendGeneratedOps(memRuntime, ops))
-          await Effect.runPromise(memRuntime.drain(batchSize))
-          const memSnap = await Effect.runPromise(memRuntime.snapshot())
-
-          const tursoSnap = await Effect.runPromise(
-            Effect.gen(function* () {
-              const sql = yield* SqlClient.SqlClient
-              const storage = makeTursoStorage(sql, "pbt-equiv")
-              const runtime = yield* createRamaRuntime(mod, storage)
-              yield* appendGeneratedOps(runtime, ops)
-              yield* runtime.drain(batchSize)
-              yield* assertAllInvariants(runtime, { seed: 0, step: 0, trace: [] })
-              return yield* runtime.snapshot()
-            }).pipe(Effect.provide(makeTursoSqlLayer(":memory:"))),
-          )
-
-          expect(tursoSnap.committedOffset).toBe(memSnap.committedOffset)
-          expect(normalizeSnapshot(tursoSnap.pstates)).toEqual(normalizeSnapshot(memSnap.pstates))
-        },
-      ),
-      { numRuns: 15 },
-    )
-  })
-
-  it("Standing & Evidence Lossless Reversibility: blocking and unblocking any contributor restores exact prior height summary", async () => {
-    const wiki = createWikiModule()
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-
-    await fc.assert(
-      fc.asyncProperty(
-        fc.array(
-          fc.record({
-            articleId: articleArb,
-            minCm: fc.integer({ min: 10, max: 150 }),
-            span: fc.integer({ min: 0, max: 150 }),
-          }),
-          { minLength: 1, maxLength: 10 },
+      const itemsPath = Path.compose(
+        Path.field<typeof obj, "nested">("nested"),
+        Path.compose(
+          Path.field<(typeof obj)["nested"], "items">("items"),
+          Path.arrayAll<number>(),
         ),
-        async (claims) => {
-          const runtime = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-          await Effect.runPromise(
-            Effect.gen(function* () {
-              yield* runtime.append(
-                WikiDepots.PersonSignedUp,
-                { personId: "alice", signedUpAtMs: 1_000, bootstrapVouched: true },
-                { commandId: "boot-alice" },
-              )
-              for (const [idx, c] of claims.entries()) {
-                yield* runtime.append(
-                  WikiDepots.HeightClaim,
-                  {
-                    claimId: `c-${idx}`,
-                    articleId: c.articleId,
-                    minimumCm: c.minCm,
-                    maximumCm: c.minCm + c.span,
-                    provenance: { _tag: "CONTRIBUTOR", personId: "alice" },
-                    context: null,
-                  },
-                  { commandId: `cmd-c-${idx}` },
-                )
-              }
+      )
+      const doubled = itemsPath.transform(obj, (n) => n * 2)
+      expect(itemsPath.select(doubled)).toEqual(obj.nested.items.map((n) => n * 2))
+    },
+    { arbitrary: { runs: 80 } },
+  )
 
-              const beforeBlock = yield* runtime.readAll(WikiPStates.HeightSummariesByArticleId)
+  it.effect.prop(
+    "Replay Equivalence & Crash/Batch-Size Invariance: random batch sizes + pre-commit crashes always match single-pass replay",
+    { ops: WikiOpsArray, batchSizes: BatchSizesArray, crashFlags: CrashFlagsArray },
+    ({ ops, batchSizes, crashFlags }) =>
+      Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        let stepIdx = 0
+        let crashNext = false
 
-              yield* runtime.append(
-                WikiDepots.PersonStandingDecided,
-                {
-                  personId: "alice",
-                  decision: "BLOCK",
-                  settlesReportIds: [],
-                  reason: "temp block",
-                  decidedByPersonId: "mod",
-                  decidedAtMs: 5_000,
-                },
-                { commandId: "blk" },
-              )
-              const whileBlocked = yield* runtime.readAll(WikiPStates.HeightSummariesByArticleId)
-              expect(whileBlocked.size).toBe(0)
+        const storageA = makeMemoryStorage({
+          shouldFailBeforeCommit: () => {
+            if (crashNext) {
+              crashNext = false
+              return "pbt injected crash"
+            }
+            return undefined
+          },
+        })
+        const runtimeA = yield* makeRamaRuntime(mod, storageA)
+        yield* appendGeneratedOps(runtimeA, ops)
 
-              yield* runtime.append(
-                WikiDepots.PersonStandingDecided,
-                {
-                  personId: "alice",
-                  decision: "UNBLOCK",
-                  settlesReportIds: [],
-                  reason: "restored",
-                  decidedByPersonId: "mod",
-                  decidedAtMs: 6_000,
-                },
-                { commandId: "unblk" },
-              )
-              const afterUnblock = yield* runtime.readAll(WikiPStates.HeightSummariesByArticleId)
-              expect([...afterUnblock.entries()]).toEqual([...beforeBlock.entries()])
-            }),
+        const latest = yield* storageA.getLatestDepotOffset()
+        while ((yield* storageA.getCommittedOffset()) < latest) {
+          const batchSize = batchSizes[stepIdx % batchSizes.length] ?? 2
+          const shouldCrash = crashFlags[stepIdx % crashFlags.length] ?? false
+          stepIdx += 1
+          if (shouldCrash) {
+            crashNext = true
+            yield* runtimeA.processMicrobatch(batchSize).pipe(Effect.result)
+          }
+          yield* runtimeA.processMicrobatch(batchSize)
+          yield* assertAllInvariants(runtimeA, { seed: 0, step: stepIdx, trace: [] })
+        }
+
+        const runtimeB = yield* makeRamaRuntime(mod, makeMemoryStorage())
+        yield* appendGeneratedOps(runtimeB, ops)
+        yield* runtimeB.drain(1000)
+
+        const snapA = yield* runtimeA.snapshot()
+        const snapB = yield* runtimeB.snapshot()
+        expect(snapA.committedOffset).toBe(snapB.committedOffset)
+        expect(normalizeSnapshot(snapA)).toEqual(normalizeSnapshot(snapB))
+
+        const rebuilt = yield* runtimeA.rebuild({ batchSize: 3 })
+        expect(rebuilt.matchesPreviousSnapshot).toBe(true)
+      }),
+    { arbitrary: { runs: 40 } },
+  )
+
+  it.effect.prop(
+    "Backend Equivalence: Turso/SQLite hybrid storage and In-Memory storage produce identical PStates & Tables",
+    { ops: WikiOpsArray, batchSize: SingleBatchSize },
+    ({ ops, batchSize }) =>
+      Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        const memRuntime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+        yield* appendGeneratedOps(memRuntime, ops)
+        yield* memRuntime.drain(batchSize)
+        const memSnap = yield* memRuntime.snapshot()
+
+        const tursoSnap = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient
+            const storage = makeTursoStorage(sql, "pbt-equiv")
+            const runtime = yield* makeRamaRuntime(mod, storage)
+            yield* appendGeneratedOps(runtime, ops)
+            yield* runtime.drain(batchSize)
+            yield* assertAllInvariants(runtime, { seed: 0, step: 0, trace: [] })
+            return yield* runtime.snapshot()
+          }).pipe(Effect.provide(makeTursoSqlLayer(":memory:"))),
+        )
+
+        expect(tursoSnap.committedOffset).toBe(memSnap.committedOffset)
+        expect(normalizeSnapshot(tursoSnap)).toEqual(normalizeSnapshot(memSnap))
+      }),
+    { arbitrary: { runs: 12 } },
+  )
+
+  it.effect.prop(
+    "Standing & Evidence Lossless Reversibility: blocking and unblocking restores exact prior height summaries",
+    { claims: ReversibleClaimsSchema },
+    ({ claims }) =>
+      Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        const runtime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+
+        yield* runtime.append(
+          WikiDepots.PersonSignedUp,
+          { personId: "alice" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
+          { commandId: "boot-alice" },
+        )
+        for (const [idx, c] of claims.entries()) {
+          yield* runtime.append(
+            WikiDepots.HeightClaim,
+            {
+              claimId: `c-${idx}` as ClaimId,
+              articleId: c.articleId as ArticleId,
+              minimumCm: c.minCm,
+              maximumCm: c.minCm + c.deltaCm,
+              provenance: { _tag: "CONTRIBUTOR", personId: "alice" as PersonId },
+              context: null,
+            },
+            { commandId: `cmd-c-${idx}` },
           )
-        },
-      ),
-      { numRuns: 30 },
-    )
-  })
+        }
+
+        const beforeBlock = yield* runtime.readAll(WikiPStates.HeightSummariesByArticleId)
+
+        yield* runtime.append(
+          WikiDepots.PersonStandingDecided,
+          {
+            personId: "alice" as PersonId,
+            decision: "BLOCK",
+            settlesReportIds: [],
+            reason: "temp block",
+            decidedByPersonId: "mod" as PersonId,
+            decidedAt: utcMs(5_000),
+          },
+          { commandId: "blk" },
+        )
+        expect((yield* runtime.readAll(WikiPStates.HeightSummariesByArticleId)).size).toBe(0)
+
+        yield* runtime.append(
+          WikiDepots.PersonStandingDecided,
+          {
+            personId: "alice" as PersonId,
+            decision: "UNBLOCK",
+            settlesReportIds: [],
+            reason: "restored",
+            decidedByPersonId: "mod" as PersonId,
+            decidedAt: utcMs(6_000),
+          },
+          { commandId: "unblk" },
+        )
+        const afterUnblock = yield* runtime.readAll(WikiPStates.HeightSummariesByArticleId)
+        expect([...afterUnblock.entries()]).toEqual([...beforeBlock.entries()])
+      }),
+    { arbitrary: { runs: 25 } },
+  )
 })

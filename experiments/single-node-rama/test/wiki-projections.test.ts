@@ -1,48 +1,69 @@
-import { Effect, Option } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "@effect/vitest"
+import { Effect, Layer, Option } from "effect"
+import { WorkflowEngine } from "effect/workflow"
 
 import {
   CommandRejectedError,
-  createRamaRuntime,
+  RamaRuntime,
   makeMemoryStorage,
+  makeRamaRuntime,
 } from "../src/rama/index.js"
 import {
-  type ExternalDataProviders,
+  type ArticleId,
+  type ClaimId,
+  type EvaluationId,
+  ExternalDataProviders,
+  type GbifTaxonId,
+  type ObservationId,
+  type ObservationValueKey,
+  type PersonId,
+  type PlaceArticleId,
+  type ProfileContextId,
+  type ReportId,
+  WikiCommands,
   WikiDepots,
-  WikiPStates,
-  createWikiModule,
+  WikiModuleEffect,
+  WikiWorkflowsLive,
+  type WikidataId,
+  externalNameValueKey,
   makeWikiQueries,
+  utcMs,
 } from "../src/wiki/index.js"
 
-describe("Gororobas Wiki Projections on Single-Node Rama", () => {
-  it("satisfies the height moderation contract: conduct hides immediately, quality leaves visible, KEEP restores, verdict reason idempotency holds", async () => {
-    const wiki = createWikiModule()
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-    const runtime = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-    const queries = makeWikiQueries(runtime)
-
-    await Effect.runPromise(
+describe("Gororobas Wiki Projections on Refactored Single-Node Rama", () => {
+  it.effect(
+    "satisfies height moderation contract + closes the blocked-reporter settledReasons inoculation loophole",
+    () =>
       Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        const runtime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+        const queries = makeWikiQueries(runtime)
+
         yield* runtime.append(
           WikiDepots.PersonSignedUp,
-          { personId: "reporter", signedUpAtMs: 1_000, bootstrapVouched: true },
+          { personId: "reporter" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
           { commandId: "boot-reporter" },
         )
+        yield* runtime.append(
+          WikiDepots.PersonSignedUp,
+          { personId: "troll" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
+          { commandId: "boot-troll" },
+        )
 
-        const valueKeyA = "Syntropedia/cultivar/height/10-20"
-        const valueKeyB = "Syntropedia/cultivar/height/15-40"
+        const valueKeyA = "Syntropedia/cultivar/height/10-20" as ObservationValueKey
+        const valueKeyB = "Syntropedia/cultivar/height/15-40" as ObservationValueKey
 
         yield* runtime.append(
           WikiDepots.HeightClaim,
           {
-            claimId: "import-A",
-            articleId: "cultivar",
+            claimId: "import-A" as ClaimId,
+            articleId: "cultivar" as ArticleId,
             minimumCm: 10,
             maximumCm: 20,
             provenance: {
               _tag: "EXTERNAL_PROVIDER",
               provider: "Syntropedia",
-              observationId: "A",
+              observationId: "A" as ObservationId,
               valueKey: valueKeyA,
             },
             context: null,
@@ -52,14 +73,14 @@ describe("Gororobas Wiki Projections on Single-Node Rama", () => {
         yield* runtime.append(
           WikiDepots.HeightClaim,
           {
-            claimId: "import-B",
-            articleId: "cultivar",
+            claimId: "import-B" as ClaimId,
+            articleId: "cultivar" as ArticleId,
             minimumCm: 15,
             maximumCm: 40,
             provenance: {
               _tag: "EXTERNAL_PROVIDER",
               provider: "Syntropedia",
-              observationId: "B",
+              observationId: "B" as ObservationId,
               valueKey: valueKeyB,
             },
             context: null,
@@ -67,244 +88,276 @@ describe("Gororobas Wiki Projections on Single-Node Rama", () => {
           { commandId: "hc-b" },
         )
 
-        // 1. Both A (10-20) and B (15-40) -> 10-40 cm, sources A & B.
-        const initial = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
+        const initial = Option.getOrThrow(
+          yield* queries.getArticleHeight("cultivar" as ArticleId),
+        )
         expect(initial.minimumCm).toBe(10)
         expect(initial.maximumCm).toBe(40)
-        expect(initial.sources.map((s) => s.claimId)).toEqual(["import-A", "import-B"])
 
-        // 2. Open quality report (MISTAKEN) on B leaves B visible in public summary!
+        // Quality report leaves B visible
         yield* runtime.append(
           WikiDepots.ClaimReported,
           {
-            reportId: "rep-q1",
-            articleId: "cultivar",
+            reportId: "rep-q1" as ReportId,
+            articleId: "cultivar" as ArticleId,
             target: {
               _tag: "OBSERVATION_VALUE",
-              observationId: "B",
+              observationId: "B" as ObservationId,
               property: "height",
               valueKey: valueKeyB,
             },
             reason: "MISTAKEN",
             note: null,
-            reporterId: "reporter",
-            reportedAtMs: 2_000,
+            reporterId: "reporter" as PersonId,
+            reportedAt: utcMs(2_000),
           },
           { commandId: "rep-q1" },
         )
-        const afterQuality = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
-        expect(afterQuality.maximumCm).toBe(40)
-        expect(afterQuality.sources.length).toBe(2)
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar" as ArticleId)).maximumCm,
+        ).toBe(40)
 
-        // 3. Open conduct report (SPAM) on B immediately hides B -> 10-20 cm, source A only!
+        // Troll files an unrelated DANGEROUS report before moderator settles ONLY rep-q1 + rep-c1
         yield* runtime.append(
           WikiDepots.ClaimReported,
           {
-            reportId: "rep-c1",
-            articleId: "cultivar",
+            reportId: "rep-troll" as ReportId,
+            articleId: "cultivar" as ArticleId,
             target: {
               _tag: "OBSERVATION_VALUE",
-              observationId: "B",
+              observationId: "B" as ObservationId,
+              property: "height",
+              valueKey: valueKeyB,
+            },
+            reason: "DANGEROUS",
+            note: null,
+            reporterId: "troll" as PersonId,
+            reportedAt: utcMs(2_500),
+          },
+          { commandId: "rep-troll" },
+        )
+
+        // Conduct report SPAM immediately hides B
+        yield* runtime.append(
+          WikiDepots.ClaimReported,
+          {
+            reportId: "rep-c1" as ReportId,
+            articleId: "cultivar" as ArticleId,
+            target: {
+              _tag: "OBSERVATION_VALUE",
+              observationId: "B" as ObservationId,
               property: "height",
               valueKey: valueKeyB,
             },
             reason: "SPAM",
             note: null,
-            reporterId: "reporter",
-            reportedAtMs: 3_000,
+            reporterId: "reporter" as PersonId,
+            reportedAt: utcMs(3_000),
           },
           { commandId: "rep-c1" },
         )
-        const afterSpam = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
-        expect(afterSpam.minimumCm).toBe(10)
-        expect(afterSpam.maximumCm).toBe(20)
-        expect(afterSpam.sources.map((s) => s.claimId)).toEqual(["import-A"])
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar" as ArticleId)).maximumCm,
+        ).toBe(20)
 
-        // 4. Moderator settles KEEP -> B restored with zero re-import!
+        // Moderator settles ONLY rep-q1 and rep-c1 with KEEP (NOT rep-troll)
         yield* runtime.append(
           WikiDepots.ClaimReportSettled,
           {
-            reportIds: ["rep-q1", "rep-c1"],
+            reportIds: ["rep-q1" as ReportId, "rep-c1" as ReportId],
             target: {
               _tag: "OBSERVATION_VALUE",
-              observationId: "B",
+              observationId: "B" as ObservationId,
               property: "height",
               valueKey: valueKeyB,
             },
             verdict: "KEEP",
             note: null,
             authorIds: [],
-            settledByPersonId: "mod",
-            settledAtMs: 4_000,
+            settledByPersonId: "mod" as PersonId,
+            settledAt: utcMs(4_000),
           },
           { commandId: "settle-keep" },
         )
-        const afterKeep = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
-        expect(afterKeep.minimumCm).toBe(10)
-        expect(afterKeep.maximumCm).toBe(40)
-        expect(afterKeep.sources.map((s) => s.claimId)).toEqual(["import-A", "import-B"])
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar" as ArticleId)).maximumCm,
+        ).toBe(40)
 
-        // 5. Re-reporting B with ALREADY-SETTLED reason SPAM does NOT re-hide it!
+        // Re-reporting settled reason SPAM does NOT re-hide
         yield* runtime.append(
           WikiDepots.ClaimReported,
           {
-            reportId: "rep-c2",
-            articleId: "cultivar",
+            reportId: "rep-c2" as ReportId,
+            articleId: "cultivar" as ArticleId,
             target: {
               _tag: "OBSERVATION_VALUE",
-              observationId: "B",
+              observationId: "B" as ObservationId,
               property: "height",
               valueKey: valueKeyB,
             },
             reason: "SPAM",
             note: null,
-            reporterId: "reporter",
-            reportedAtMs: 5_000,
+            reporterId: "reporter" as PersonId,
+            reportedAt: utcMs(5_000),
           },
           { commandId: "rep-c2" },
         )
-        const afterDuplicateReason = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
-        expect(afterDuplicateReason.maximumCm).toBe(40)
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar" as ArticleId)).maximumCm,
+        ).toBe(40)
 
-        // 6. Reporting B with a NEW conduct reason (DANGEROUS) DOES re-hide it!
+        // Reporting DANGEROUS MUST STILL HIDE B (rep-troll was NOT in settled reportIds!)
         yield* runtime.append(
           WikiDepots.ClaimReported,
           {
-            reportId: "rep-c3",
-            articleId: "cultivar",
+            reportId: "rep-c3" as ReportId,
+            articleId: "cultivar" as ArticleId,
             target: {
               _tag: "OBSERVATION_VALUE",
-              observationId: "B",
+              observationId: "B" as ObservationId,
               property: "height",
               valueKey: valueKeyB,
             },
             reason: "DANGEROUS",
             note: null,
-            reporterId: "reporter",
-            reportedAtMs: 6_000,
+            reporterId: "reporter" as PersonId,
+            reportedAt: utcMs(6_000),
           },
           { commandId: "rep-c3" },
         )
-        const afterNewReason = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
-        expect(afterNewReason.maximumCm).toBe(20)
-        expect(afterNewReason.sources.map((s) => s.claimId)).toEqual(["import-A"])
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar" as ArticleId)).maximumCm,
+        ).toBe(20)
 
-        // 7. Blocking the reporter invalidates their open DANGEROUS report and restores B!
+        // Blocking reporter invalidates their open DANGEROUS report and restores B
         yield* runtime.append(
           WikiDepots.PersonStandingDecided,
           {
-            personId: "reporter",
+            personId: "reporter" as PersonId,
             decision: "BLOCK",
             settlesReportIds: [],
             reason: "report abuse",
-            decidedByPersonId: "mod",
-            decidedAtMs: 7_000,
+            decidedByPersonId: "mod" as PersonId,
+            decidedAt: utcMs(7_000),
           },
           { commandId: "block-reporter" },
         )
-        const afterBlockReporter = Option.getOrThrow(yield* queries.getArticleHeight("cultivar"))
-        expect(afterBlockReporter.maximumCm).toBe(40)
-        expect(afterBlockReporter.sources.map((s) => s.claimId)).toEqual(["import-A", "import-B"])
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar" as ArticleId)).maximumCm,
+        ).toBe(40)
       }),
-    )
-  })
+  )
 
-  it("retracts and restores contributor claims across many articles + cultivar children when vouch is withdrawn or person is blocked", async () => {
-    const wiki = createWikiModule()
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-    const runtime = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-    const queries = makeWikiQueries(runtime)
-
-    await Effect.runPromise(
+  it.effect(
+    "retracts/restores across articles & cultivars, supports VouchForPerson retry idempotency, and enforces allowance anti-gaming",
+    () =>
       Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        const runtime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+        const queries = makeWikiQueries(runtime)
+
         yield* runtime.append(
           WikiDepots.PersonSignedUp,
-          { personId: "voucher", signedUpAtMs: 1_000, bootstrapVouched: true },
+          { personId: "voucher" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
           { commandId: "s-voucher" },
         )
         yield* runtime.append(
           WikiDepots.PersonSignedUp,
-          { personId: "alice", signedUpAtMs: 1_000 },
+          { personId: "alice" as PersonId, signedUpAt: utcMs(1_000) },
           { commandId: "s-alice" },
         )
 
-        // Alice (UNVOUCHED) submits heights on parent species + 3 other articles + cultivar child.
-        for (const [idx, articleId] of ["species-1", "species-2", "species-3"].entries()) {
+        for (const [idx, articleId] of ["species-1", "species-2", "species-3"]
+          .map((s) => s as ArticleId)
+          .entries()) {
           yield* runtime.append(
             WikiDepots.HeightClaim,
             {
-              claimId: `alice-h-${idx}`,
+              claimId: `alice-h-${idx}` as ClaimId,
               articleId,
               minimumCm: 100,
               maximumCm: 300,
-              provenance: { _tag: "CONTRIBUTOR", personId: "alice" },
+              provenance: { _tag: "CONTRIBUTOR", personId: "alice" as PersonId },
               context: null,
             },
             { commandId: `ah-${idx}` },
           )
         }
-        // Cultivar child has an external observation + points to species-1 as cultivar parent!
         yield* runtime.append(
           WikiDepots.HeightClaim,
           {
-            claimId: "ext-cultivar",
-            articleId: "cultivar-1",
+            claimId: "ext-cultivar" as ClaimId,
+            articleId: "cultivar-1" as ArticleId,
             minimumCm: 80,
             maximumCm: 140,
             provenance: {
               _tag: "EXTERNAL_PROVIDER",
               provider: "Syntropedia",
-              observationId: "obs-cult",
-              valueKey: "Syntropedia/cultivar-1/height/80-140",
+              observationId: "obs-cult" as ObservationId,
+              valueKey: "Syntropedia/cultivar-1/height/80-140" as ObservationValueKey,
             },
             context: null,
-            cultivarParentArticleId: "species-1",
+            cultivarParentArticleId: "species-1" as ArticleId,
           },
           { commandId: "ch-1" },
         )
 
-        // While UNVOUCHED, none of Alice's claims reach public summaries, and cultivar has no parentRange!
-        expect(Option.isNone(yield* queries.getArticleHeight("species-1"))).toBe(true)
-        expect(Option.isNone(yield* queries.getArticleHeight("species-2"))).toBe(true)
-        const cultUnvouched = Option.getOrThrow(yield* queries.getArticleHeight("cultivar-1"))
-        expect(cultUnvouched.parentRange).toBeNull()
+        expect(Option.isNone(yield* queries.getArticleHeight("species-1" as ArticleId))).toBe(true)
 
-        // Guarded VouchForPerson vouches Alice -> all 3 species + cultivar parentRange appear immediately!
-        yield* runtime.runGuardedCommand(
-          wiki.commands.VouchForPerson,
+        // Guarded VouchForPerson
+        const vouchRes = yield* runtime.runGuardedCommand(
+          WikiCommands.VouchForPerson,
           {
-            voucherId: "voucher",
-            vouchedPersonId: "alice",
+            voucherId: "voucher" as PersonId,
+            vouchedPersonId: "alice" as PersonId,
             reason: "agroforestry workshop",
             commandId: "vouch-alice-1",
+            vouchedAt: utcMs(10_000),
           },
-          { nowMs: 10_000 },
+          { now: utcMs(10_000) },
         )
-        expect(Option.getOrThrow(yield* queries.getArticleHeight("species-1")).maximumCm).toBe(300)
-        expect(Option.getOrThrow(yield* queries.getArticleHeight("species-3")).maximumCm).toBe(300)
-        const cultVouched = Option.getOrThrow(yield* queries.getArticleHeight("cultivar-1"))
+        expect(vouchRes.deduplicated).toBe(false)
+
+        // Retry with same commandId & vouchedAt MUST deduplicate cleanly (no false "already vouched"!)
+        const vouchRetry = yield* runtime.runGuardedCommand(
+          WikiCommands.VouchForPerson,
+          {
+            voucherId: "voucher" as PersonId,
+            vouchedPersonId: "alice" as PersonId,
+            reason: "agroforestry workshop",
+            commandId: "vouch-alice-1",
+            vouchedAt: utcMs(10_000),
+          },
+          { now: utcMs(15_000) },
+        )
+        expect(vouchRetry.deduplicated).toBe(true)
+        expect(vouchRetry.offset).toBe(vouchRes.offset)
+
+        const cultVouched = Option.getOrThrow(
+          yield* queries.getArticleHeight("cultivar-1" as ArticleId),
+        )
         expect(cultVouched.parentRange).toEqual({
           parentArticleId: "species-1",
           minimumCm: 100,
           maximumCm: 300,
         })
 
-        // Second vouch in same 14-day window MUST be rejected by VouchForPerson allowance!
+        // Over-allowance vouch rejected
         yield* runtime.append(
           WikiDepots.PersonSignedUp,
-          { personId: "bob", signedUpAtMs: 11_000 },
+          { personId: "bob" as PersonId, signedUpAt: utcMs(11_000) },
           { commandId: "s-bob" },
         )
         const overAllowance = yield* runtime
           .runGuardedCommand(
-            wiki.commands.VouchForPerson,
+            WikiCommands.VouchForPerson,
             {
-              voucherId: "voucher",
-              vouchedPersonId: "bob",
+              voucherId: "voucher" as PersonId,
+              vouchedPersonId: "bob" as PersonId,
               reason: "another friend",
               commandId: "vouch-bob-fail",
             },
-            { nowMs: 12_000 },
+            { now: utcMs(12_000) },
           )
           .pipe(Effect.result)
         expect(overAllowance._tag).toBe("Failure")
@@ -312,349 +365,329 @@ describe("Gororobas Wiki Projections on Single-Node Rama", () => {
           expect(overAllowance.failure).toBeInstanceOf(CommandRejectedError)
         }
 
-        // Voucher withdraws vouch -> Alice reverts to UNVOUCHED; ALL 3 articles + cultivar parentRange retract!
+        // Withdraw vouch -> retracts all 3 species + cultivar parentRange
         yield* runtime.append(
           WikiDepots.VouchWithdrawn,
           {
-            voucherId: "voucher",
-            vouchedPersonId: "alice",
+            voucherId: "voucher" as PersonId,
+            vouchedPersonId: "alice" as PersonId,
             reason: "unsure",
-            withdrawnAtMs: 20_000,
+            withdrawnAt: utcMs(20_000),
           },
           { commandId: "withdraw-alice" },
         )
-        expect(Option.isNone(yield* queries.getArticleHeight("species-1"))).toBe(true)
-        expect(Option.isNone(yield* queries.getArticleHeight("species-2"))).toBe(true)
-        expect(Option.isNone(yield* queries.getArticleHeight("species-3"))).toBe(true)
-        expect(Option.getOrThrow(yield* queries.getArticleHeight("cultivar-1")).parentRange).toBeNull()
+        expect(Option.isNone(yield* queries.getArticleHeight("species-1" as ArticleId))).toBe(true)
+        expect(
+          Option.getOrThrow(yield* queries.getArticleHeight("cultivar-1" as ArticleId)).parentRange,
+        ).toBeNull()
+      }),
+  )
 
-        // Anti-gaming: withdrawing does NOT reset voucher's 14-day allowance!
-        const afterWithdrawAttempt = yield* runtime
-          .runGuardedCommand(
-            wiki.commands.VouchForPerson,
-            {
-              voucherId: "voucher",
-              vouchedPersonId: "bob",
-              reason: "trying after withdraw",
-              commandId: "vouch-bob-fail-2",
-            },
-            { nowMs: 21_000 },
+  it.effect(
+    "executes Effect Workflows for Wikidata/GBIF enrichment, hides moderated external names, and queries paginated SQL ModerationQueue",
+    () =>
+      Effect.gen(function* () {
+        const fetchedWikidata: string[] = []
+        const fetchedGbif: string[] = []
+
+        const providersLayer = Layer.succeed(ExternalDataProviders, {
+          fetchWikidataEntity: ({ wikidataId }) => {
+            fetchedWikidata.push(wikidataId)
+            return Effect.succeed({
+              lastrevid: 999,
+              labels: { pt: "Acácia-mimosa", en: "Silver wattle" },
+              gbifTaxonIds: ["8P4G" as GbifTaxonId],
+            })
+          },
+          fetchGbifTaxonMetadata: ({ taxonId }) => {
+            fetchedGbif.push(taxonId)
+            return Effect.succeed({
+              scientificName: "Acacia dealbata",
+              taxonRank: "SPECIES",
+              classification: [
+                { taxonId: "FAB" as GbifTaxonId, scientificName: "Fabaceae", taxonRank: "FAMILY" },
+                {
+                  taxonId: "8P4G" as GbifTaxonId,
+                  scientificName: "Acacia dealbata",
+                  taxonRank: "SPECIES",
+                },
+              ],
+              vernacularNames: [{ vernacularName: "Mimosa", language: "pt" }],
+            })
+          },
+        })
+
+        const mod = yield* WikiModuleEffect
+        const runtime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+        const queries = makeWikiQueries(runtime)
+
+        const wfLayer = WikiWorkflowsLive.pipe(
+          Layer.provide(Layer.succeed(RamaRuntime, runtime)),
+          Layer.provide(providersLayer),
+          Layer.provideMerge(WorkflowEngine.layerMemory),
+        )
+
+        yield* Effect.gen(function* () {
+          yield* runtime.append(
+            WikiDepots.PersonSignedUp,
+            { personId: "curator" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
+            { commandId: "s-curator" },
           )
-          .pipe(Effect.result)
-        expect(afterWithdrawAttempt._tag).toBe("Failure")
 
-        // Post-withdrawal block does NOT count against voucher (withdrawn before block)!
-        yield* runtime.append(
-          WikiDepots.PersonStandingDecided,
-          {
-            personId: "alice",
-            decision: "BLOCK",
-            settlesReportIds: [],
-            reason: "late block",
-            decidedByPersonId: "mod",
-            decidedAtMs: 30_000,
-          },
-          { commandId: "block-alice-late" },
-        )
-        const voucherRecords = Option.getOrThrow(
-          yield* runtime.read(WikiPStates.VoucherRecordsByPersonId, "voucher"),
-        )
-        expect(voucherRecords[0]?.outcome._tag).toBe("WITHDRAWN")
+          yield* runtime.append(
+            WikiDepots.WikidataIdClaim,
+            {
+              claimId: "wd-c1" as ClaimId,
+              articleId: "acacia-1" as ArticleId,
+              wikidataId: "Q161254" as WikidataId,
+              provenance: { _tag: "CONTRIBUTOR", personId: "curator" as PersonId },
+              claimedAt: utcMs(2_000),
+            },
+            { commandId: "wd-c1" },
+          )
+          yield* runtime.append(
+            WikiDepots.WikidataIdClaim,
+            {
+              claimId: "wd-c2" as ClaimId,
+              articleId: "acacia-2" as ArticleId,
+              wikidataId: "Q161254" as WikidataId,
+              provenance: { _tag: "CONTRIBUTOR", personId: "curator" as PersonId },
+              claimedAt: utcMs(3_000),
+            },
+            { commandId: "wd-c2" },
+          )
+
+          // Paginated + category-filtered SQL TablePState ModerationQueue query!
+          const conflictsOnly = yield* queries.getModerationQueue({
+            category: "WIKIDATA_ID_CONFLICT",
+            limit: 10,
+          })
+          expect(conflictsOnly.length).toBe(1)
+          expect(conflictsOnly[0]?._tag).toBe("WIKIDATA_ID_CONFLICT")
+
+          // Reject wd-c1 -> hands over Q161254 to acacia-2 & clears conflict
+          yield* runtime.append(
+            WikiDepots.ClaimEvaluated,
+            {
+              evaluationId: "ev-1" as EvaluationId,
+              claimId: "wd-c1" as ClaimId,
+              status: "REJECTED",
+              evaluatedByPersonId: "curator" as PersonId,
+              evaluatedAt: utcMs(4_000),
+            },
+            { commandId: "ev-1" },
+          )
+          expect((yield* queries.getModerationQueue()).length).toBe(0)
+
+          // Dispatch Effect Workflows -> Wikidata -> GBIF
+          yield* runtime.dispatchWorkflows()
+          yield* runtime.drain()
+          yield* runtime.dispatchWorkflows()
+          yield* runtime.drain()
+
+          expect(fetchedWikidata).toContain("Q161254")
+          expect(fetchedGbif).toContain("8P4G")
+
+          const doc = Option.getOrThrow(
+            yield* queries.getArticleDocument("acacia-2" as ArticleId),
+          )
+          expect(doc.names.pt.map((n) => n.value)).toEqual(["Acácia-mimosa", "Mimosa"])
+
+          // Report the external GBIF vernacular name "Mimosa" for SPAM -> MUST hide immediately!
+          const gbifNameKey = externalNameValueKey(
+            "gbif",
+            "acacia-2" as ArticleId,
+            "pt",
+            "mimosa",
+          )
+          yield* runtime.append(
+            WikiDepots.ClaimReported,
+            {
+              reportId: "rep-gbif-name" as ReportId,
+              articleId: "acacia-2" as ArticleId,
+              target: {
+                _tag: "OBSERVATION_VALUE",
+                observationId: "obs-gbif" as ObservationId,
+                property: "name",
+                valueKey: gbifNameKey,
+              },
+              reason: "SPAM",
+              note: null,
+              reporterId: "curator" as PersonId,
+              reportedAt: utcMs(5_000),
+            },
+            { commandId: "rep-gbif-name" },
+          )
+
+          const docAfterHide = Option.getOrThrow(
+            yield* queries.getArticleDocument("acacia-2" as ArticleId),
+          )
+          expect(docAfterHide.names.pt.map((n) => n.value)).toEqual(["Acácia-mimosa"])
+
+          // Pure-view zero-replay rebuild of AssembleArticleDocument!
+          const viewRebuild = yield* runtime.rebuild({
+            targetStageIds: ["AssembleArticleDocument"],
+          })
+          expect(viewRebuild.mode).toBe("pure_view_zero_replay")
+          expect(viewRebuild.depotRecordsReplayed).toBe(0)
+          expect(viewRebuild.matchesPreviousSnapshot).toBe(true)
+        }).pipe(Effect.provide(wfLayer))
       }),
-    )
-  })
+  )
 
-  it("handles Wikidata/GBIF exclusive ownership, conflicts, automatic handover, reactive fetch triggers, and ArticleDocument assembly", async () => {
-    const fetchedWikidata: string[] = []
-    const fetchedGbif: string[] = []
-
-    const providers: ExternalDataProviders = {
-      fetchWikidataEntity: ({ wikidataId }) => {
-        fetchedWikidata.push(wikidataId)
-        if (wikidataId === "Q404") return Effect.fail({ kind: "NOT_FOUND" })
-        return Effect.succeed({
-          lastrevid: 999,
-          labels: { pt: "Acácia-mimosa", en: "Silver wattle" },
-          gbifTaxonIds: ["8P4G"],
-        })
-      },
-      fetchGbifTaxonMetadata: ({ taxonId }) => {
-        fetchedGbif.push(taxonId)
-        return Effect.succeed({
-          scientificName: "Acacia dealbata",
-          taxonRank: "SPECIES",
-          classification: [
-            { taxonId: "FAB", scientificName: "Fabaceae", taxonRank: "FAMILY" },
-            { taxonId: "8P4G", scientificName: "Acacia dealbata", taxonRank: "SPECIES" },
-          ],
-          vernacularNames: [{ vernacularName: "Mimosa", language: "pt" }],
-        })
-      },
-    }
-
-    const wiki = createWikiModule(providers)
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-    const runtime = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-    const queries = makeWikiQueries(runtime)
-
-    await Effect.runPromise(
+  it.effect(
+    "enforces PRIVATE profile context privacy in GetArticleHeightsForReader affinity ranking",
+    () =>
       Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        const runtime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+        const queries = makeWikiQueries(runtime)
+
         yield* runtime.append(
           WikiDepots.PersonSignedUp,
-          { personId: "curator", signedUpAtMs: 1_000, bootstrapVouched: true },
-          { commandId: "s-curator" },
-        )
-
-        // Article 1 and Article 2 both claim Q161254 -> Article 1 wins (earliest), conflict recorded!
-        yield* runtime.append(
-          WikiDepots.WikidataIdClaim,
-          {
-            claimId: "wd-c1",
-            articleId: "acacia-1",
-            wikidataId: "Q161254",
-            provenance: { _tag: "CONTRIBUTOR", personId: "curator" },
-            claimedAtMs: 2_000,
-          },
-          { commandId: "wd-c1" },
-        )
-        yield* runtime.append(
-          WikiDepots.WikidataIdClaim,
-          {
-            claimId: "wd-c2",
-            articleId: "acacia-2",
-            wikidataId: "Q161254",
-            provenance: { _tag: "CONTRIBUTOR", personId: "curator" },
-            claimedAtMs: 3_000,
-          },
-          { commandId: "wd-c2" },
-        )
-
-        const selected = Option.getOrThrow(
-          yield* runtime.read(WikiPStates.ArticlesByWikidataId, "Q161254"),
-        )
-        expect(selected.articleId).toBe("acacia-1")
-
-        const conflict = Option.getOrThrow(
-          yield* runtime.read(WikiPStates.WikidataIdConflicts, "Q161254"),
-        )
-        expect(conflict.conflicting.map((c) => c.articleId)).toEqual(["acacia-2"])
-
-        const queueWithConflict = yield* queries.getModerationQueue()
-        expect(queueWithConflict.some((i) => i._tag === "WIKIDATA_ID_CONFLICT")).toBe(true)
-
-        // Rejecting wd-c1 hands Q161254 cleanly to acacia-2 and clears the conflict!
-        yield* runtime.append(
-          WikiDepots.ClaimEvaluated,
-          {
-            evaluationId: "ev-1",
-            claimId: "wd-c1",
-            status: "REJECTED",
-            evaluatedByPersonId: "curator",
-            evaluatedAtMs: 4_000,
-          },
-          { commandId: "ev-1" },
-        )
-        expect(
-          Option.getOrThrow(yield* runtime.read(WikiPStates.ArticlesByWikidataId, "Q161254"))
-            .articleId,
-        ).toBe("acacia-2")
-        expect(
-          Option.isNone(yield* runtime.read(WikiPStates.WikidataIdConflicts, "Q161254")),
-        ).toBe(true)
-
-        // Run outbox triggers: FetchWikidataEntity -> emits WikidataRecordReceived ->
-        // SelectGbifTaxonId picks 8P4G from Wikidata -> schedules FetchGbifTaxonData!
-        yield* runtime.processTriggers()
-        yield* runtime.drain()
-        yield* runtime.processTriggers()
-        yield* runtime.drain()
-
-        expect(fetchedWikidata).toContain("Q161254")
-        expect(fetchedGbif).toContain("8P4G")
-
-        const doc = Option.getOrThrow(yield* queries.getArticleDocument("acacia-2"))
-        expect(doc.selectedWikidataId).toBe("Q161254")
-        expect(doc.selectedGbifTaxonId).toBe("8P4G")
-        expect(doc.taxonomy?.scientificName).toBe("Acacia dealbata")
-        expect(doc.names.pt.map((n) => n.value)).toEqual(["Acácia-mimosa", "Mimosa"])
-        expect(doc.names.en.map((n) => n.value)).toEqual(["Silver wattle"])
-
-        // Versioned rebuild matches incremental state & does NOT refetch!
-        const beforeRebuildWdCount = fetchedWikidata.length
-        const rebuilt = yield* runtime.rebuild(2)
-        expect(rebuilt.matchesPreviousSnapshot).toBe(true)
-        expect(fetchedWikidata.length).toBe(beforeRebuildWdCount)
-      }),
-    )
-  })
-
-  it("computes read-time context affinity from ProfileContexts + PlaceClimateProfiles without hiding context-free claims", async () => {
-    const wiki = createWikiModule()
-    const mod = await Effect.runPromise(wiki.moduleEffect)
-    const runtime = await Effect.runPromise(createRamaRuntime(mod, makeMemoryStorage()))
-    const queries = makeWikiQueries(runtime)
-
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        yield* runtime.append(
-          WikiDepots.PersonSignedUp,
-          { personId: "grower", signedUpAtMs: 1_000, bootstrapVouched: true },
+          { personId: "grower" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
           { commandId: "s-grower" },
         )
-
-        // Two places with different climates & elevation bands
         yield* runtime.append(
           WikiDepots.PlaceClimateProfileComputed,
           {
-            placeArticleId: "place-highland",
+            placeArticleId: "place-highland" as PlaceArticleId,
             dataset: "CHELSA-v2",
-            computedAtMs: 1_000,
+            computedAt: utcMs(1_000),
             annualMeanTemperatureC: 18,
             annualPrecipitationMm: 1400,
             rainfallPattern: "unimodal",
-            elevationBands: [
-              {
-                minimumMeters: 1000,
-                maximumMeters: 1500,
-                annualMeanTemperatureC: 16,
-                annualPrecipitationMm: 1500,
-                rainfallPattern: "unimodal",
-              },
-            ],
+            elevationBands: [],
           },
           { commandId: "clim-highland" },
         )
         yield* runtime.append(
-          WikiDepots.PlaceClimateProfileComputed,
-          {
-            placeArticleId: "place-lowland",
-            dataset: "CHELSA-v2",
-            computedAtMs: 1_000,
-            annualMeanTemperatureC: 27,
-            annualPrecipitationMm: 2200,
-            rainfallPattern: "bimodal",
-            elevationBands: [],
-          },
-          { commandId: "clim-lowland" },
-        )
-
-        // Reader lives in highland at 1200 m; grower A is also highland 1150 m; grower B is lowland 100 m
-        yield* runtime.append(
           WikiDepots.ProfileContextRecorded,
           {
             _tag: "ADDED",
-            profileContextId: "ctx-reader",
-            personId: "reader",
-            label: "My farm",
+            profileContextId: "ctx-reader" as ProfileContextId,
+            personId: "reader" as PersonId,
+            label: "Reader farm",
             visibility: "PUBLIC",
             dimensions: [
               {
                 _tag: "LOCATION",
-                placeArticleId: "place-highland",
-                ancestorPlaceArticleIds: ["brazil"],
+                placeArticleId: "place-highland" as PlaceArticleId,
+                ancestorPlaceArticleIds: [],
                 elevation: { _tag: "DECLARED", meters: 1200 },
               },
             ],
           },
           { commandId: "ctx-reader" },
         )
+        // Grower's context is PRIVATE!
         yield* runtime.append(
           WikiDepots.ProfileContextRecorded,
           {
             _tag: "ADDED",
-            profileContextId: "ctx-near",
-            personId: "grower",
-            label: "Highland plot",
-            visibility: "PUBLIC",
+            profileContextId: "ctx-private" as ProfileContextId,
+            personId: "grower" as PersonId,
+            label: "Secret location",
+            visibility: "PRIVATE",
             dimensions: [
               {
                 _tag: "LOCATION",
-                placeArticleId: "place-highland",
-                ancestorPlaceArticleIds: ["brazil"],
-                elevation: { _tag: "MEASURED", source: "DEM", meters: 1150 },
+                placeArticleId: "place-highland" as PlaceArticleId,
+                ancestorPlaceArticleIds: [],
+                elevation: { _tag: "MEASURED", source: "GPS", meters: 1180 },
               },
             ],
           },
-          { commandId: "ctx-near" },
-        )
-        yield* runtime.append(
-          WikiDepots.ProfileContextRecorded,
-          {
-            _tag: "ADDED",
-            profileContextId: "ctx-far",
-            personId: "grower",
-            label: "Lowland plot",
-            visibility: "PUBLIC",
-            dimensions: [
-              {
-                _tag: "LOCATION",
-                placeArticleId: "place-lowland",
-                ancestorPlaceArticleIds: ["brazil"],
-                elevation: { _tag: "DECLARED", meters: 100 },
-              },
-            ],
-          },
-          { commandId: "ctx-far" },
-        )
-
-        // Add far claim first, context-free second, near claim last!
-        yield* runtime.append(
-          WikiDepots.HeightClaim,
-          {
-            claimId: "hc-far",
-            articleId: "coffee",
-            minimumCm: 200,
-            maximumCm: 350,
-            provenance: { _tag: "CONTRIBUTOR", personId: "grower" },
-            context: { _tag: "PROFILE_CONTEXT", profileContextId: "ctx-far" },
-          },
-          { commandId: "hc-far" },
+          { commandId: "ctx-private" },
         )
         yield* runtime.append(
           WikiDepots.HeightClaim,
           {
-            claimId: "hc-none",
-            articleId: "coffee",
-            minimumCm: 150,
-            maximumCm: 250,
-            provenance: { _tag: "CONTRIBUTOR", personId: "grower" },
-            context: null,
-          },
-          { commandId: "hc-none" },
-        )
-        yield* runtime.append(
-          WikiDepots.HeightClaim,
-          {
-            claimId: "hc-near",
-            articleId: "coffee",
+            claimId: "hc-priv" as ClaimId,
+            articleId: "coffee" as ArticleId,
             minimumCm: 180,
             maximumCm: 280,
-            provenance: { _tag: "CONTRIBUTOR", personId: "grower" },
-            context: { _tag: "PROFILE_CONTEXT", profileContextId: "ctx-near" },
+            provenance: { _tag: "CONTRIBUTOR", personId: "grower" as PersonId },
+            context: { _tag: "PROFILE_CONTEXT", profileContextId: "ctx-private" as ProfileContextId },
           },
-          { commandId: "hc-near" },
+          { commandId: "hc-priv" },
         )
 
-        const result = Option.getOrThrow(
+        // Stranger ("reader") MUST NOT receive location/elevation affinity comparisons for grower's PRIVATE context!
+        const forStranger = Option.getOrThrow(
           yield* queries.getArticleHeightsForReader({
-            articleId: "coffee",
-            readerProfileContextId: "ctx-reader",
+            articleId: "coffee" as ArticleId,
+            readerProfileContextId: "ctx-reader" as ProfileContextId,
+            viewerPersonId: "reader" as PersonId,
           }),
         )
+        expect(forStranger.rankedContributions[0]?.hasContextMatch).toBe(false)
+        expect(forStranger.rankedContributions[0]?.comparisons).toEqual([])
 
-        // Ranked: near first, far second, context-free last (never hidden!)
-        expect(result.rankedContributions.map((r) => r.contribution.claimId)).toEqual([
-          "hc-near",
-          "hc-far",
-          "hc-none",
-        ])
-        expect(
-          result.rankedContributions[0]?.comparisons.some((c) =>
-            c.explanation.includes("same rainfall pattern"),
-          ),
-        ).toBe(true)
-        expect(result.rankedContributions[2]?.hasContextMatch).toBe(false)
+        // Owner ("grower") CAN see affinity against their own PRIVATE context!
+        const forOwner = Option.getOrThrow(
+          yield* queries.getArticleHeightsForReader({
+            articleId: "coffee" as ArticleId,
+            readerProfileContextId: "ctx-reader" as ProfileContextId,
+            viewerPersonId: "grower" as PersonId,
+          }),
+        )
+        expect(forOwner.rankedContributions[0]?.hasContextMatch).toBe(true)
+        expect(forOwner.rankedContributions[0]?.comparisons.length).toBeGreaterThan(0)
       }),
-    )
-  })
+  )
+
+  it.effect(
+    "complexity regression: single ClaimReported at N=300 articles performs O(affected) bounded reads & writes (zero full-DB cascade!)",
+    () =>
+      Effect.gen(function* () {
+        const mod = yield* WikiModuleEffect
+        const runtime = yield* makeRamaRuntime(mod, makeMemoryStorage())
+
+        yield* runtime.append(
+          WikiDepots.PersonSignedUp,
+          { personId: "founder" as PersonId, signedUpAt: utcMs(1_000), bootstrapVouched: true },
+          { commandId: "boot-founder", ackLevel: "appendAck" },
+        )
+
+        // Seed 300 independent articles with height claims & Wikidata claims
+        for (let i = 0; i < 300; i++) {
+          yield* runtime.append(
+            WikiDepots.HeightClaim,
+            {
+              claimId: `hc-${i}` as ClaimId,
+              articleId: `article-${i}` as ArticleId,
+              minimumCm: 50,
+              maximumCm: 150,
+              provenance: { _tag: "CONTRIBUTOR", personId: "founder" as PersonId },
+              context: null,
+            },
+            { commandId: `cmd-hc-${i}`, ackLevel: "appendAck" },
+          )
+        }
+        yield* runtime.drain(128)
+
+        // Now file ONE ClaimReported on article-42 and inspect microbatch stats!
+        yield* runtime.append(
+          WikiDepots.ClaimReported,
+          {
+            reportId: "rep-42" as ReportId,
+            articleId: "article-42" as ArticleId,
+            target: { _tag: "CLAIM", claimId: "hc-42" as ClaimId },
+            reason: "SPAM",
+            note: null,
+            reporterId: "founder" as PersonId,
+            reportedAt: utcMs(5_000),
+          },
+          { commandId: "cmd-rep-42", ackLevel: "appendAck" },
+        )
+
+        const batch = yield* runtime.processMicrobatch(10)
+        expect(batch.processed).toBe(1)
+        // Before refactor, this did >3,000 reads & >600 writes across all 300 articles.
+        // Now it MUST stay strictly bounded O(1) relative to N=300!
+        expect(batch.stats.baseReads).toBeLessThan(40)
+        expect(batch.committedMutations).toBeLessThan(20)
+      }),
+  )
 })

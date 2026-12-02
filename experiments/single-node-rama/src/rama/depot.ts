@@ -1,45 +1,54 @@
-import { Schema } from "effect"
+import { type DateTime, Effect, Schema } from "effect"
 
-import { CodecError } from "./errors.js"
+import { CodecError, type DepotOffset } from "./errors.js"
 
-export type AckLevel = "none" | "appendAck" | "ack"
+/**
+ * Rama-aligned durability/linearizability ack levels:
+ * - `"appendAck"`: durable in the append-only depot (may trail projections)
+ * - `"ack"`: durably appended AND projected into committed PStates (read-your-writes)
+ */
+export type AckLevel = "appendAck" | "ack"
+
+export interface TraceContext {
+  readonly traceId: string
+  readonly spanId: string
+  readonly sampled: boolean
+}
 
 export interface DepotRef {
   readonly _tag: "Depot"
   readonly name: string
-  readonly decodeJson: (json: string) => unknown
+  readonly currentVersion: number
+  readonly description?: string
+  readonly schema: Schema.Top
+  readonly decodeJsonEffect: (
+    json: string,
+    schemaVersion?: number,
+  ) => Effect.Effect<unknown, CodecError>
 }
 
 export interface Depot<Name extends string = string, A = unknown, E = unknown> extends DepotRef {
   readonly _tag: "Depot"
   readonly name: Name
+  readonly currentVersion: number
   readonly schema: Schema.Codec<A, E, never, never>
-  readonly encodeJson: (value: A) => string
-  readonly decodeJson: (json: string) => A
+  readonly encodeJsonEffect: (value: A) => Effect.Effect<string, CodecError>
+  readonly decodeJsonEffect: (
+    json: string,
+    schemaVersion?: number,
+  ) => Effect.Effect<A, CodecError>
 }
 
 export type DepotValue<D> = D extends Depot<string, infer A, unknown> ? A : never
 
 export interface DepotRecord<A = unknown> {
-  readonly offset: number
+  readonly offset: DepotOffset
   readonly depot: string
+  readonly schemaVersion: number
   readonly commandId: string
   readonly payload: A
-  readonly appendedAtMs: number
-}
-
-export function defineDepot<Name extends string, A, E>(
-  name: Name,
-  schema: Schema.Codec<A, E, never, never>,
-): Depot<Name, A, E> {
-  const depot: Depot<Name, A, E> = {
-    _tag: "Depot",
-    name,
-    schema,
-    encodeJson: (value) => encodeDepotPayload(depot, value),
-    decodeJson: (json) => decodeDepotPayload(depot, json),
-  }
-  return depot
+  readonly appendedAt: DateTime.Utc
+  readonly traceContext: TraceContext | null
 }
 
 /**
@@ -60,31 +69,94 @@ export function canonicalJson(value: unknown): string {
 }
 
 export function encodeDepotPayload<Name extends string, A, E>(
-  depot: Depot<Name, A, E>,
+  depotName: Name,
+  schema: Schema.Codec<A, E, never, never>,
   value: A,
-): string {
-  try {
-    const encoded = Schema.encodeSync(depot.schema)(value)
-    return canonicalJson(encoded)
-  } catch (cause) {
-    throw new CodecError({
-      target: `depot:${depot.name}`,
-      message: cause instanceof Error ? cause.message : String(cause),
-    })
-  }
+): Effect.Effect<string, CodecError> {
+  return Schema.encodeEffect(schema)(value).pipe(
+    Effect.map((encoded) => canonicalJson(encoded)),
+    Effect.mapError(
+      (cause) =>
+        new CodecError({
+          target: `depot:${depotName}`,
+          message: cause instanceof Error ? cause.message : String(cause),
+        }),
+    ),
+  )
 }
 
 export function decodeDepotPayload<Name extends string, A, E>(
-  depot: Depot<Name, A, E>,
+  depotName: Name,
+  schema: Schema.Codec<A, E, never, never>,
   json: string,
-): A {
-  try {
-    const parsed: unknown = JSON.parse(json)
-    return Schema.decodeUnknownSync(depot.schema)(parsed)
-  } catch (cause) {
-    throw new CodecError({
-      target: `depot:${depot.name}`,
-      message: cause instanceof Error ? cause.message : String(cause),
-    })
+): Effect.Effect<A, CodecError> {
+  const fromJson = Schema.fromJsonString(schema)
+  return Schema.decodeUnknownEffect(fromJson)(json).pipe(
+    Effect.mapError(
+      (cause) =>
+        new CodecError({
+          target: `depot:${depotName}`,
+          message: cause instanceof Error ? cause.message : String(cause),
+        }),
+    ),
+  )
+}
+
+export function defineDepot<Name extends string, A, E>(
+  name: Name,
+  schema: Schema.Codec<A, E, never, never>,
+  options?: { readonly description?: string },
+): Depot<Name, A, E> {
+  return {
+    _tag: "Depot",
+    name,
+    currentVersion: 1,
+    ...(options?.description !== undefined ? { description: options.description } : {}),
+    schema,
+    encodeJsonEffect: (value) => encodeDepotPayload(name, schema, value),
+    decodeJsonEffect: (json) => decodeDepotPayload(name, schema, json),
+  }
+}
+
+/**
+ * Versioned Depot with explicit Effect Schema upcasters for historical event evolution.
+ * Writes always validate and serialize against `currentVersion`.
+ * Reads/replays lazily decode historical rows through `upcasters[row.schemaVersion]` -> `current`.
+ */
+export function defineVersionedDepot<Name extends string, A, E>(
+  name: Name,
+  options: {
+    readonly currentVersion: number
+    readonly current: Schema.Codec<A, E, never, never>
+    /**
+     * Map of historical schemaVersion -> Schema codec decoding that version's JSON shape directly into `A`.
+     * Typically built with `OldSchema.pipe(Schema.decodeTo(CurrentSchema, ...))`.
+     */
+    readonly upcasters: Readonly<Record<number, Schema.Codec<A, unknown, never, never>>>
+    readonly description?: string
+  },
+): Depot<Name, A, E> {
+  return {
+    _tag: "Depot",
+    name,
+    currentVersion: options.currentVersion,
+    ...(options.description !== undefined ? { description: options.description } : {}),
+    schema: options.current,
+    encodeJsonEffect: (value) => encodeDepotPayload(name, options.current, value),
+    decodeJsonEffect: (json, schemaVersion = options.currentVersion) => {
+      if (schemaVersion === options.currentVersion) {
+        return decodeDepotPayload(name, options.current, json)
+      }
+      const upcaster = options.upcasters[schemaVersion]
+      if (upcaster === undefined) {
+        return Effect.fail(
+          new CodecError({
+            target: `depot:${name}@v${schemaVersion}`,
+            message: `No upcaster registered for schemaVersion=${schemaVersion} (current=${options.currentVersion})`,
+          }),
+        )
+      }
+      return decodeDepotPayload(`${name}@v${schemaVersion}` as Name, upcaster, json)
+    },
   }
 }

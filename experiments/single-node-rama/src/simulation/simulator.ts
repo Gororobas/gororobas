@@ -1,21 +1,34 @@
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
+import { WorkflowEngine } from "effect/workflow"
 
 import {
-  type RamaRuntime,
-  createRamaRuntime,
+  RamaRuntime,
+  type RamaRuntimeService,
   makeMemoryStorage,
+  makeRamaRuntime,
 } from "../rama/index.js"
 import {
-  type ExternalDataProviders,
-  WikiDepots,
-  WikiPStates,
-  createWikiModule,
-} from "../wiki/module.js"
-import {
+  type ArticleId,
+  type ClaimId,
   type ClaimReportReason,
   DEFAULT_GBIF_CHECKLIST_KEY,
+  type EvaluationId,
+  ExternalDataProviders,
+  type GbifTaxonId,
+  type ObservationId,
+  type ObservationValueKey,
+  type PersonId,
+  type ReportId,
+  type TargetKey,
+  WikiCommands,
+  WikiDepots,
+  WikiModuleEffect,
+  WikiPStates,
+  WikiWorkflowsLive,
+  type WikidataId,
   isConductReason,
-} from "../wiki/schemas.js"
+  utcMs,
+} from "../wiki/index.js"
 
 /**
  * Mulberry32 deterministic PRNG so every simulation run is 100% reproducible from a single seed.
@@ -54,7 +67,7 @@ export interface SimulationSummary {
   readonly injectedCrashes: number
   readonly guardedCommandsAccepted: number
   readonly guardedCommandsRejected: number
-  readonly triggersAttempted: number
+  readonly workflowsAttempted: number
   readonly rebuildsVerified: number
   readonly trace: readonly string[]
 }
@@ -64,7 +77,7 @@ export interface SimulationSummary {
  * at any simulation tick. Throws a rich diagnostic error naming the seed & step on violation.
  */
 export function assertAllInvariants(
-  runtime: RamaRuntime,
+  runtime: RamaRuntimeService,
   context: { readonly seed: number; readonly step: number; readonly trace: readonly string[] },
 ) {
   return Effect.gen(function* () {
@@ -85,13 +98,13 @@ export function assertAllInvariants(
       )
     }
 
-    // 2. No phantom outbox intents (every outbox intent must come from <= committedOffset)
-    const allOutbox = yield* runtime.storage.listAllOutboxIntents()
+    // 2. No phantom workflow outbox intents
+    const allOutbox = yield* runtime.storage.listAllOutboxWorkflows()
     for (const intent of allOutbox) {
       if (intent.sourceOffset > snap.committedOffset) {
         fail(
-          "InvNoPhantomTriggers",
-          `outbox intent ${intent.idempotencyKey} has sourceOffset=${intent.sourceOffset} > committedOffset=${snap.committedOffset}`,
+          "InvNoPhantomWorkflows",
+          `outbox workflow ${intent.idempotencyKey} has sourceOffset=${intent.sourceOffset} > committedOffset=${snap.committedOffset}`,
         )
       }
     }
@@ -125,7 +138,7 @@ export function assertAllInvariants(
               `article=${articleId} includes claim=${source.claimId} from non-vouched author=${source.source.personId} (${authorStanding?._tag ?? "NONE"})`,
             )
           }
-          const vis = visibilities.get(`claim:${source.claimId}`)
+          const vis = visibilities.get(`claim:${source.claimId}` as TargetKey)
           if (
             vis !== undefined &&
             (vis._tag === "HIDDEN_BY_OPEN_REPORT" || vis._tag === "HIDDEN_BY_VERDICT")
@@ -151,9 +164,7 @@ export function assertAllInvariants(
       }
     }
 
-    // 5. Exclusive external ID ownership (Wikidata & GBIF):
-    //    No wikidataId appears in both selected and conflicting for the same article,
-    //    and no article holds a wikidataId while its author is not VOUCHED.
+    // 5. Exclusive external ID ownership (Wikidata & GBIF)
     const wdSelected = yield* runtime.readAll(WikiPStates.ArticlesByWikidataId)
     const wdConflicts = yield* runtime.readAll(WikiPStates.WikidataIdConflicts)
     for (const [wikidataId, conflict] of wdConflicts) {
@@ -186,7 +197,7 @@ export function assertAllInvariants(
       }
     }
 
-    // 6. Evidence retention: raw height claims in _HeightClaimsByArticle never shrink
+    // 6. ArticleDocument height consistency
     const docs = yield* runtime.readAll(WikiPStates.ArticleDocument)
     for (const [articleId, doc] of docs) {
       if (doc.height !== null && !heights.has(articleId)) {
@@ -196,482 +207,532 @@ export function assertAllInvariants(
   })
 }
 
-/**
- * Deterministic Simulation Testing (DST) runner:
- * Exercises concurrent-style interleaved appends, duplicate/conflicting commandIds,
- * guarded VouchForPerson commands racing with BLOCK/UNBLOCK/VouchWithdrawn,
- * conduct & quality reports + verdicts, competing Wikidata/GBIF ID claims,
- * flaky external fetch triggers, random microbatch crashes, and mid-flight rebuilds.
- */
 export function runDeterministicSimulation(
   config: SimulationConfig,
 ): Effect.Effect<SimulationSummary> {
-  return Effect.gen(function* () {
-    const rng = makeSeededRng(config.seed)
-    const crashProb = config.crashProbability ?? 0.25
-    const fetchFailProb = config.transientFetchFailureProbability ?? 0.35
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const rng = makeSeededRng(config.seed)
+      const crashProb = config.crashProbability ?? 0.25
+      const fetchFailProb = config.transientFetchFailureProbability ?? 0.35
 
-    let injectedCrashes = 0
-    let failNextCommit = false
-    let virtualNowMs = 1_700_000_000_000
-    let seq = 0
-    const nextCmd = (prefix: string) => `${prefix}-${config.seed}-${++seq}`
+      let injectedCrashes = 0
+      let failNextCommit = false
+      let virtualNowMs = 1_700_000_000_000
+      let seq = 0
+      const nextCmd = (prefix: string) => `${prefix}-${config.seed}-${++seq}`
 
-    const people = ["founder", "alice", "bob", "carol", "dave"] as const
-    const articles = ["plant-a", "plant-b", "plant-c"] as const
-    const wikidataIds = ["Q100", "Q200"] as const
-    const gbifIds = ["T100", "T200"] as const
-    const allReasons: readonly ClaimReportReason[] = [
-      "SPAM",
-      "ABUSIVE",
-      "FALSE",
-      "DANGEROUS",
-      "MISTAKEN",
-      "OFF_TOPIC",
-      "WRONG_ENTITY",
-    ]
-
-    const providers: ExternalDataProviders = {
-      fetchWikidataEntity: ({ wikidataId }) =>
-        Effect.suspend(
-          (): ReturnType<ExternalDataProviders["fetchWikidataEntity"]> => {
-            if (rng.chance(fetchFailProb)) {
-              return Effect.fail({ kind: "TRANSIENT" as const, message: "simulated timeout" })
-            }
-            if (rng.chance(0.15)) {
-              return Effect.fail({ kind: "NOT_FOUND" as const })
-            }
-            return Effect.succeed({
-              lastrevid: 100 + seq,
-              labels: { pt: `Planta ${wikidataId}`, en: `Plant ${wikidataId}` },
-              gbifTaxonIds: wikidataId === "Q100" ? ["T100"] : ["T200"],
-            })
-          },
-        ),
-      fetchGbifTaxonMetadata: ({ taxonId }) =>
-        Effect.suspend(
-          (): ReturnType<ExternalDataProviders["fetchGbifTaxonMetadata"]> => {
-            if (rng.chance(fetchFailProb)) {
-              return Effect.fail({ kind: "TRANSIENT" as const, message: "simulated 503" })
-            }
-            if (rng.chance(0.15)) {
-              return Effect.fail({ kind: "NOT_FOUND" as const })
-            }
-            return Effect.succeed({
-              scientificName: `Species ${taxonId}`,
-              taxonRank: "SPECIES",
-              classification: [
-                { taxonId, scientificName: `Species ${taxonId}`, taxonRank: "SPECIES" },
-              ],
-              vernacularNames: [{ vernacularName: `Common ${taxonId}`, language: "en" }],
-            })
-          },
-        ),
-    }
-
-    const storage = makeMemoryStorage({
-      shouldFailBeforeCommit: () => {
-        if (failNextCommit) {
-          failNextCommit = false
-          injectedCrashes += 1
-          return "simulated pre-commit crash"
-        }
-        return undefined
-      },
-    })
-
-    const wiki = createWikiModule(providers)
-    const validatedModule = yield* Effect.orDie(wiki.moduleEffect)
-    const runtime = yield* Effect.orDie(
-      createRamaRuntime(validatedModule, storage, { defaultBatchSize: 3 }),
-    )
-
-    const trace: string[] = []
-    const knownClaimIds: { claimId: string; articleId: string; authorId: string }[] = []
-    const knownExternalTargets: { valueKey: string; observationId: string; articleId: string }[] = []
-    const knownWdClaimIds: string[] = []
-    const knownGbifClaimIds: string[] = []
-
-    // Seed founder as bootstrapVouched and sign up all users.
-    for (const personId of people) {
-      yield* Effect.orDie(
-        runtime.append(
-          WikiDepots.PersonSignedUp,
-          {
-            personId,
-            signedUpAtMs: virtualNowMs,
-            bootstrapVouched: personId === "founder",
-          },
-          { commandId: nextCmd(`signup-${personId}`), ackLevel: "appendAck", timestampMs: virtualNowMs },
-        ),
+      const people: readonly PersonId[] = ["founder", "alice", "bob", "carol", "dave"].map(
+        (s) => s as PersonId,
       )
-    }
-    yield* Effect.orDie(runtime.drain())
+      const nonFounders: readonly PersonId[] = ["alice", "bob", "carol", "dave"].map(
+        (s) => s as PersonId,
+      )
+      const articles: readonly ArticleId[] = ["plant-a", "plant-b", "plant-c"].map(
+        (s) => s as ArticleId,
+      )
+      const wikidataIds: readonly WikidataId[] = ["Q100", "Q200"].map((s) => s as WikidataId)
+      const gbifIds: readonly GbifTaxonId[] = ["T100", "T200"].map((s) => s as GbifTaxonId)
+      const allReasons: readonly ClaimReportReason[] = [
+        "SPAM",
+        "ABUSIVE",
+        "FALSE",
+        "DANGEROUS",
+        "MISTAKEN",
+        "OFF_TOPIC",
+        "WRONG_ENTITY",
+      ]
 
-    let guardedCommandsAccepted = 0
-    let guardedCommandsRejected = 0
-    let triggersAttempted = 0
-    let rebuildsVerified = 0
+      const providersLayer = Layer.succeed(ExternalDataProviders, {
+        fetchWikidataEntity: ({ wikidataId }) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly lastrevid: number
+                readonly labels: Readonly<Partial<Record<"pt" | "en" | "es", string>>>
+                readonly gbifTaxonIds: readonly GbifTaxonId[]
+              },
+              | { readonly kind: "TRANSIENT"; readonly message: string }
+              | { readonly kind: "NOT_FOUND" }
+              | { readonly kind: "REDIRECTED"; readonly redirectedToWikidataId: WikidataId }
+            > => {
+              if (rng.chance(fetchFailProb)) {
+                return Effect.fail({ kind: "TRANSIENT", message: "simulated timeout" })
+              }
+              if (rng.chance(0.15)) {
+                return Effect.fail({ kind: "NOT_FOUND" })
+              }
+              return Effect.succeed({
+                lastrevid: 100 + seq,
+                labels: { pt: `Planta ${wikidataId}`, en: `Plant ${wikidataId}` },
+                gbifTaxonIds: [(wikidataId === "Q100" ? "T100" : "T200") as GbifTaxonId],
+              })
+            },
+          ),
+        fetchGbifTaxonMetadata: ({ taxonId }) =>
+          Effect.suspend(
+            (): Effect.Effect<
+              {
+                readonly scientificName: string
+                readonly taxonRank: string
+                readonly classification: readonly {
+                  readonly taxonId: GbifTaxonId
+                  readonly scientificName: string
+                  readonly taxonRank: string
+                }[]
+                readonly vernacularNames: readonly {
+                  readonly vernacularName: string
+                  readonly language: string
+                }[]
+              },
+              | { readonly kind: "TRANSIENT"; readonly message: string }
+              | { readonly kind: "NOT_FOUND" }
+            > => {
+              if (rng.chance(fetchFailProb)) {
+                return Effect.fail({ kind: "TRANSIENT", message: "simulated 503" })
+              }
+              if (rng.chance(0.15)) {
+                return Effect.fail({ kind: "NOT_FOUND" })
+              }
+              return Effect.succeed({
+                scientificName: `Species ${taxonId}`,
+                taxonRank: "SPECIES",
+                classification: [
+                  { taxonId, scientificName: `Species ${taxonId}`, taxonRank: "SPECIES" },
+                ],
+                vernacularNames: [{ vernacularName: `Common ${taxonId}`, language: "en" }],
+              })
+            },
+          ),
+      })
 
-    for (let step = 1; step <= config.steps; step++) {
-      virtualNowMs += rng.int(1_000, 10 * 24 * 60 * 60 * 1000)
-      const action = rng.int(1, 13)
-
-      if (action === 1) {
-        // Guarded VouchForPerson command
-        const voucherId = rng.pick(people)
-        const targetId = rng.pick(people)
-        const res = yield* runtime
-          .runGuardedCommand(
-            wiki.commands.VouchForPerson,
-            {
-              voucherId,
-              vouchedPersonId: targetId,
-              reason: "met at mutirao",
-              commandId: nextCmd("vouch"),
-            },
-            { nowMs: virtualNowMs },
-          )
-          .pipe(
-            Effect.map(() => "ACCEPTED" as const),
-            Effect.catchTag("CommandRejectedError", () => Effect.succeed("REJECTED" as const)),
-            Effect.orDie,
-          )
-        if (res === "ACCEPTED") guardedCommandsAccepted += 1
-        else guardedCommandsRejected += 1
-        trace.push(`step=${step} VouchForPerson(${voucherId}->${targetId}) => ${res}`)
-      } else if (action === 2) {
-        // Standing decision (BLOCK / UNBLOCK / REVOKE_VOUCHES) on non-founder
-        const personId = rng.pick(["alice", "bob", "carol", "dave"] as const)
-        const decision = rng.pick(["BLOCK", "UNBLOCK", "REVOKE_VOUCHES"] as const)
-        yield* Effect.orDie(
-          runtime.append(
-            WikiDepots.PersonStandingDecided,
-            {
-              personId,
-              decision,
-              settlesReportIds: [],
-              reason: `mod ${decision}`,
-              decidedByPersonId: "founder",
-              decidedAtMs: virtualNowMs,
-            },
-            { commandId: nextCmd("standing"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-          ),
-        )
-        trace.push(`step=${step} StandingDecided(${personId}, ${decision})`)
-      } else if (action === 3) {
-        // Withdraw vouch
-        const voucherId = rng.pick(people)
-        const targetId = rng.pick(["alice", "bob", "carol", "dave"] as const)
-        yield* Effect.orDie(
-          runtime.append(
-            WikiDepots.VouchWithdrawn,
-            {
-              voucherId,
-              vouchedPersonId: targetId,
-              reason: "changed mind",
-              withdrawnAtMs: virtualNowMs,
-            },
-            { commandId: nextCmd("withdraw"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-          ),
-        )
-        trace.push(`step=${step} VouchWithdrawn(${voucherId}->${targetId})`)
-      } else if (action === 4) {
-        // Contributor HeightClaim
-        const articleId = rng.pick(articles)
-        const authorId = rng.pick(people)
-        const minCm = rng.int(10, 150)
-        const maxCm = minCm + rng.int(0, 150)
-        const claimId = `hc-${step}`
-        yield* Effect.orDie(
-          runtime.append(
-            WikiDepots.HeightClaim,
-            {
-              claimId,
-              articleId,
-              minimumCm: minCm,
-              maximumCm: maxCm,
-              provenance: { _tag: "CONTRIBUTOR", personId: authorId },
-              context: null,
-            },
-            { commandId: nextCmd("hc"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-          ),
-        )
-        knownClaimIds.push({ claimId, articleId, authorId })
-        trace.push(`step=${step} HeightClaim(${claimId}, ${articleId}, by=${authorId}, ${minCm}-${maxCm})`)
-      } else if (action === 5) {
-        // External HeightClaim
-        const articleId = rng.pick(articles)
-        const minCm = rng.int(20, 100)
-        const maxCm = minCm + rng.int(10, 100)
-        const observationId = `ext-obs-${step}`
-        const valueKey = `Syntropedia/${articleId}/height/${minCm}-${maxCm}`
-        yield* Effect.orDie(
-          runtime.append(
-            WikiDepots.HeightClaim,
-            {
-              claimId: `ext-hc-${step}`,
-              articleId,
-              minimumCm: minCm,
-              maximumCm: maxCm,
-              provenance: {
-                _tag: "EXTERNAL_PROVIDER",
-                provider: "Syntropedia",
-                observationId,
-                valueKey,
-              },
-              context: null,
-            },
-            { commandId: nextCmd("ext-hc"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-          ),
-        )
-        knownExternalTargets.push({ valueKey, observationId, articleId })
-        trace.push(`step=${step} ExternalHeightClaim(${articleId}, ${minCm}-${maxCm})`)
-      } else if (action === 6 && (knownClaimIds.length > 0 || knownExternalTargets.length > 0)) {
-        // Report claim or external value
-        const useClaim = knownClaimIds.length > 0 && (knownExternalTargets.length === 0 || rng.chance(0.6))
-        const reporterId = rng.pick(people)
-        const reason = rng.pick(allReasons)
-        const reportId = `rep-${step}`
-        if (useClaim) {
-          const picked = rng.pick(knownClaimIds)
-          yield* Effect.orDie(
-            runtime.append(
-              WikiDepots.ClaimReported,
-              {
-                reportId,
-                articleId: picked.articleId,
-                target: { _tag: "CLAIM", claimId: picked.claimId },
-                reason,
-                note: null,
-                reporterId,
-                reportedAtMs: virtualNowMs,
-              },
-              { commandId: nextCmd("rep"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-            ),
-          )
-          trace.push(`step=${step} ClaimReported(claim:${picked.claimId}, ${reason}, by=${reporterId})`)
-        } else {
-          const picked = rng.pick(knownExternalTargets)
-          yield* Effect.orDie(
-            runtime.append(
-              WikiDepots.ClaimReported,
-              {
-                reportId,
-                articleId: picked.articleId,
-                target: {
-                  _tag: "OBSERVATION_VALUE",
-                  observationId: picked.observationId,
-                  property: "height",
-                  valueKey: picked.valueKey,
-                },
-                reason,
-                note: null,
-                reporterId,
-                reportedAtMs: virtualNowMs,
-              },
-              { commandId: nextCmd("rep"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-            ),
-          )
-          trace.push(`step=${step} ClaimReported(obs:${picked.valueKey}, ${reason}, by=${reporterId})`)
-        }
-      } else if (action === 7) {
-        // Settle an open claim report if any exists
-        const visibilities = yield* Effect.orDie(runtime.readAll(WikiPStates.ClaimVisibilityById))
-        const withOpen = [...visibilities.entries()].filter(([, v]) => v.openReports.length > 0)
-        if (withOpen.length > 0) {
-          const [targetKey, vis] = rng.pick(withOpen)
-          const verdict = rng.pick(["CENSOR", "KEEP", "KEEP_WITH_WARNING"] as const)
-          const isClaim = targetKey.startsWith("claim:")
-          const claimId = isClaim ? targetKey.slice("claim:".length) : ""
-          const matchedClaim = knownClaimIds.find((c) => c.claimId === claimId)
-          const matchedExt = knownExternalTargets.find((e) => `obs:${e.valueKey}` === targetKey)
-          const target = isClaim
-            ? ({ _tag: "CLAIM", claimId } as const)
-            : ({
-                _tag: "OBSERVATION_VALUE",
-                observationId: matchedExt?.observationId ?? "ext-unknown",
-                property: "height",
-                valueKey: targetKey.slice("obs:".length),
-              } as const)
-
-          yield* Effect.orDie(
-            runtime.append(
-              WikiDepots.ClaimReportSettled,
-              {
-                reportIds: vis.openReports.map((r) => r.reportId),
-                target,
-                verdict,
-                note: verdict === "KEEP_WITH_WARNING" ? "verify locally" : null,
-                authorIds: matchedClaim !== undefined ? [matchedClaim.authorId] : [],
-                settledByPersonId: "founder",
-                settledAtMs: virtualNowMs,
-              },
-              { commandId: nextCmd("settle"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-            ),
-          )
-          const conductCount = vis.openReports.filter((r) => isConductReason(r.reason)).length
-          trace.push(`step=${step} ClaimReportSettled(${targetKey}, ${verdict}, conduct=${conductCount})`)
-        }
-      } else if (action === 8) {
-        // Wikidata or GBIF ID claim
-        const articleId = rng.pick(articles)
-        const authorId = rng.pick(people)
-        if (rng.chance(0.5)) {
-          const claimId = `wdc-${step}`
-          const wikidataId = rng.pick(wikidataIds)
-          yield* Effect.orDie(
-            runtime.append(
-              WikiDepots.WikidataIdClaim,
-              {
-                claimId,
-                articleId,
-                wikidataId,
-                provenance: { _tag: "CONTRIBUTOR", personId: authorId },
-                claimedAtMs: virtualNowMs,
-              },
-              { commandId: nextCmd("wdc"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-            ),
-          )
-          knownWdClaimIds.push(claimId)
-          trace.push(`step=${step} WikidataIdClaim(${articleId}, ${wikidataId}, by=${authorId})`)
-        } else {
-          const claimId = `gbc-${step}`
-          const taxonId = rng.pick(gbifIds)
-          yield* Effect.orDie(
-            runtime.append(
-              WikiDepots.GbifTaxonIdClaim,
-              {
-                claimId,
-                articleId,
-                taxonId,
-                checklistKey: DEFAULT_GBIF_CHECKLIST_KEY,
-                provenance: { _tag: "CONTRIBUTOR", personId: authorId },
-                claimedAtMs: virtualNowMs,
-              },
-              { commandId: nextCmd("gbc"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-            ),
-          )
-          knownGbifClaimIds.push(claimId)
-          trace.push(`step=${step} GbifTaxonIdClaim(${articleId}, ${taxonId}, by=${authorId})`)
-        }
-      } else if (action === 9 && (knownWdClaimIds.length > 0 || knownGbifClaimIds.length > 0)) {
-        // Evaluate an ID claim
-        const pool = [...knownWdClaimIds, ...knownGbifClaimIds]
-        const claimId = rng.pick(pool)
-        const status = rng.pick(["APPROVED", "REJECTED"] as const)
-        yield* Effect.orDie(
-          runtime.append(
-            WikiDepots.ClaimEvaluated,
-            {
-              evaluationId: `eval-${step}`,
-              claimId,
-              status,
-              evaluatedByPersonId: "founder",
-              evaluatedAtMs: virtualNowMs,
-            },
-            { commandId: nextCmd("eval"), ackLevel: "appendAck", timestampMs: virtualNowMs },
-          ),
-        )
-        trace.push(`step=${step} ClaimEvaluated(${claimId}, ${status})`)
-      } else if (action === 10) {
-        // Process a microbatch with random batch size AND possible injected pre-commit crash!
-        const batchSize = rng.int(1, 5)
-        const latestBefore = yield* Effect.orDie(runtime.storage.getLatestDepotOffset())
-        const committedBefore = yield* Effect.orDie(runtime.storage.getCommittedOffset())
-        if (latestBefore > committedBefore && rng.chance(crashProb)) {
-          failNextCommit = true
-        }
-        const beforeSnap = yield* Effect.orDie(runtime.snapshot())
-        const res = yield* runtime.processMicrobatch(batchSize).pipe(
-          Effect.map((r) => ({ ok: true as const, r })),
-          Effect.catchTag("StorageFaultError", () => Effect.succeed({ ok: false as const })),
-          Effect.orDie,
-        )
-        failNextCommit = false
-        if (!res.ok) {
-          // Verify crash left committed state 100% untouched!
-          const afterSnap = yield* Effect.orDie(runtime.snapshot())
-          if (afterSnap.committedOffset !== beforeSnap.committedOffset) {
-            throw new Error(
-              `[DST seed=${config.seed} step=${step}] Crash leaked offset change: ${beforeSnap.committedOffset} -> ${afterSnap.committedOffset}`,
-            )
+      const storage = makeMemoryStorage({
+        shouldFailBeforeCommit: () => {
+          if (failNextCommit) {
+            failNextCommit = false
+            injectedCrashes += 1
+            return "simulated pre-commit crash"
           }
-          trace.push(`step=${step} Microbatch CRASHED & rolled back cleanly at offset=${beforeSnap.committedOffset}`)
-        } else {
-          trace.push(`step=${step} Microbatch committed ${res.r.fromOffset}->${res.r.toOffset}`)
+          return undefined
+        },
+      })
+
+      const validatedModule = yield* Effect.orDie(WikiModuleEffect)
+      const runtime = yield* Effect.orDie(
+        makeRamaRuntime(validatedModule, storage, { defaultBatchSize: 3 }),
+      )
+
+      const workflowEnvLayer = WikiWorkflowsLive.pipe(
+        Layer.provide(Layer.succeed(RamaRuntime, runtime)),
+        Layer.provide(providersLayer),
+        Layer.provideMerge(WorkflowEngine.layerMemory),
+      )
+
+      return yield* Effect.gen(function* () {
+        const trace: string[] = []
+        const knownClaimIds: { claimId: ClaimId; articleId: ArticleId; authorId: PersonId }[] = []
+        const knownExternalTargets: {
+          valueKey: ObservationValueKey
+          observationId: ObservationId
+          articleId: ArticleId
+        }[] = []
+        const knownWdClaimIds: ClaimId[] = []
+        const knownGbifClaimIds: ClaimId[] = []
+
+        for (const personId of people) {
+          yield* Effect.orDie(
+            runtime.append(
+              WikiDepots.PersonSignedUp,
+              {
+                personId,
+                signedUpAt: utcMs(virtualNowMs),
+                bootstrapVouched: personId === ("founder" as PersonId),
+              },
+              {
+                commandId: nextCmd(`signup-${personId}`),
+                ackLevel: "appendAck",
+                timestamp: utcMs(virtualNowMs),
+              },
+            ),
+          )
         }
-      } else if (action === 11) {
-        // Drain pending outbox triggers (flaky external fetches!)
-        const sweep = yield* Effect.orDie(runtime.processTriggers())
-        triggersAttempted += sweep.attempted
-        trace.push(`step=${step} ProcessTriggers attempted=${sweep.attempted} ok=${sweep.completed}`)
-      } else if (action === 12) {
-        // Mid-flight versioned rebuild & replay equivalence check!
-        const rebuild = yield* Effect.orDie(runtime.rebuild(rng.int(1, 6)))
-        if (!rebuild.matchesPreviousSnapshot) {
+        yield* Effect.orDie(runtime.drain())
+
+        let guardedCommandsAccepted = 0
+        let guardedCommandsRejected = 0
+        let workflowsAttempted = 0
+        let rebuildsVerified = 0
+
+        for (let step = 1; step <= config.steps; step++) {
+          virtualNowMs += rng.int(1_000, 10 * 24 * 60 * 60 * 1000)
+          const nowUtc = utcMs(virtualNowMs)
+          const action = rng.int(1, 13)
+
+          if (action === 1) {
+            const voucherId = rng.pick(people)
+            const targetId = rng.pick(people)
+            const res = yield* runtime
+              .runGuardedCommand(
+                WikiCommands.VouchForPerson,
+                {
+                  voucherId,
+                  vouchedPersonId: targetId,
+                  reason: "met at mutirao",
+                  commandId: nextCmd("vouch"),
+                  vouchedAt: nowUtc,
+                },
+                { now: nowUtc },
+              )
+              .pipe(
+                Effect.map(() => "ACCEPTED" as const),
+                Effect.catchTag("CommandRejectedError", () => Effect.succeed("REJECTED" as const)),
+                Effect.orDie,
+              )
+            if (res === "ACCEPTED") guardedCommandsAccepted += 1
+            else guardedCommandsRejected += 1
+            trace.push(`step=${step} VouchForPerson(${voucherId}->${targetId}) => ${res}`)
+          } else if (action === 2) {
+            const personId = rng.pick(nonFounders)
+            const decision = rng.pick(["BLOCK", "UNBLOCK", "REVOKE_VOUCHES"] as const)
+            yield* Effect.orDie(
+              runtime.append(
+                WikiDepots.PersonStandingDecided,
+                {
+                  personId,
+                  decision,
+                  settlesReportIds: [],
+                  reason: `mod ${decision}`,
+                  decidedByPersonId: "founder" as PersonId,
+                  decidedAt: nowUtc,
+                },
+                { commandId: nextCmd("standing"), ackLevel: "appendAck", timestamp: nowUtc },
+              ),
+            )
+            trace.push(`step=${step} StandingDecided(${personId}, ${decision})`)
+          } else if (action === 3) {
+            const voucherId = rng.pick(people)
+            const targetId = rng.pick(nonFounders)
+            yield* Effect.orDie(
+              runtime.append(
+                WikiDepots.VouchWithdrawn,
+                {
+                  voucherId,
+                  vouchedPersonId: targetId,
+                  reason: "changed mind",
+                  withdrawnAt: nowUtc,
+                },
+                { commandId: nextCmd("withdraw"), ackLevel: "appendAck", timestamp: nowUtc },
+              ),
+            )
+            trace.push(`step=${step} VouchWithdrawn(${voucherId}->${targetId})`)
+          } else if (action === 4) {
+            const articleId = rng.pick(articles)
+            const authorId = rng.pick(people)
+            const minCm = rng.int(10, 150)
+            const maxCm = minCm + rng.int(0, 150)
+            const claimId = `hc-${step}` as ClaimId
+            yield* Effect.orDie(
+              runtime.append(
+                WikiDepots.HeightClaim,
+                {
+                  claimId,
+                  articleId,
+                  minimumCm: minCm,
+                  maximumCm: maxCm,
+                  provenance: { _tag: "CONTRIBUTOR", personId: authorId },
+                  context: null,
+                },
+                { commandId: nextCmd("hc"), ackLevel: "appendAck", timestamp: nowUtc },
+              ),
+            )
+            knownClaimIds.push({ claimId, articleId, authorId })
+            trace.push(
+              `step=${step} HeightClaim(${claimId}, ${articleId}, by=${authorId}, ${minCm}-${maxCm})`,
+            )
+          } else if (action === 5) {
+            const articleId = rng.pick(articles)
+            const minCm = rng.int(20, 100)
+            const maxCm = minCm + rng.int(10, 100)
+            const observationId = `ext-obs-${step}` as ObservationId
+            const valueKey = `Syntropedia/${articleId}/height/${minCm}-${maxCm}` as ObservationValueKey
+            yield* Effect.orDie(
+              runtime.append(
+                WikiDepots.HeightClaim,
+                {
+                  claimId: `ext-hc-${step}` as ClaimId,
+                  articleId,
+                  minimumCm: minCm,
+                  maximumCm: maxCm,
+                  provenance: {
+                    _tag: "EXTERNAL_PROVIDER",
+                    provider: "Syntropedia",
+                    observationId,
+                    valueKey,
+                  },
+                  context: null,
+                },
+                { commandId: nextCmd("ext-hc"), ackLevel: "appendAck", timestamp: nowUtc },
+              ),
+            )
+            knownExternalTargets.push({ valueKey, observationId, articleId })
+            trace.push(`step=${step} ExternalHeightClaim(${articleId}, ${minCm}-${maxCm})`)
+          } else if (action === 6 && (knownClaimIds.length > 0 || knownExternalTargets.length > 0)) {
+            const useClaim =
+              knownClaimIds.length > 0 && (knownExternalTargets.length === 0 || rng.chance(0.6))
+            const reporterId = rng.pick(people)
+            const reason = rng.pick(allReasons)
+            const reportId = `rep-${step}` as ReportId
+            if (useClaim) {
+              const picked = rng.pick(knownClaimIds)
+              yield* Effect.orDie(
+                runtime.append(
+                  WikiDepots.ClaimReported,
+                  {
+                    reportId,
+                    articleId: picked.articleId,
+                    target: { _tag: "CLAIM", claimId: picked.claimId },
+                    reason,
+                    note: null,
+                    reporterId,
+                    reportedAt: nowUtc,
+                  },
+                  { commandId: nextCmd("rep"), ackLevel: "appendAck", timestamp: nowUtc },
+                ),
+              )
+              trace.push(
+                `step=${step} ClaimReported(claim:${picked.claimId}, ${reason}, by=${reporterId})`,
+              )
+            } else {
+              const picked = rng.pick(knownExternalTargets)
+              yield* Effect.orDie(
+                runtime.append(
+                  WikiDepots.ClaimReported,
+                  {
+                    reportId,
+                    articleId: picked.articleId,
+                    target: {
+                      _tag: "OBSERVATION_VALUE",
+                      observationId: picked.observationId,
+                      property: "height",
+                      valueKey: picked.valueKey,
+                    },
+                    reason,
+                    note: null,
+                    reporterId,
+                    reportedAt: nowUtc,
+                  },
+                  { commandId: nextCmd("rep"), ackLevel: "appendAck", timestamp: nowUtc },
+                ),
+              )
+              trace.push(
+                `step=${step} ClaimReported(obs:${picked.valueKey}, ${reason}, by=${reporterId})`,
+              )
+            }
+          } else if (action === 7) {
+            const visibilities = yield* Effect.orDie(
+              runtime.readAll(WikiPStates.ClaimVisibilityById),
+            )
+            const withOpen = [...visibilities.entries()].filter(([, v]) => v.openReports.length > 0)
+            if (withOpen.length > 0) {
+              const [targetKey, vis] = rng.pick(withOpen)
+              const verdict = rng.pick(["CENSOR", "KEEP", "KEEP_WITH_WARNING"] as const)
+              const isClaim = targetKey.startsWith("claim:")
+              const claimId = (isClaim ? targetKey.slice("claim:".length) : "") as ClaimId
+              const matchedClaim = knownClaimIds.find((c) => c.claimId === claimId)
+              const matchedExt = knownExternalTargets.find((e) => `obs:${e.valueKey}` === targetKey)
+              const target = isClaim
+                ? ({ _tag: "CLAIM", claimId } as const)
+                : ({
+                    _tag: "OBSERVATION_VALUE",
+                    observationId: matchedExt?.observationId ?? ("ext-unknown" as ObservationId),
+                    property: "height",
+                    valueKey: targetKey.slice("obs:".length) as ObservationValueKey,
+                  } as const)
+
+              yield* Effect.orDie(
+                runtime.append(
+                  WikiDepots.ClaimReportSettled,
+                  {
+                    reportIds: vis.openReports.map((r) => r.reportId),
+                    target,
+                    verdict,
+                    note: verdict === "KEEP_WITH_WARNING" ? "verify locally" : null,
+                    authorIds: matchedClaim !== undefined ? [matchedClaim.authorId] : [],
+                    settledByPersonId: "founder" as PersonId,
+                    settledAt: nowUtc,
+                  },
+                  { commandId: nextCmd("settle"), ackLevel: "appendAck", timestamp: nowUtc },
+                ),
+              )
+              const conductCount = vis.openReports.filter((r) => isConductReason(r.reason)).length
+              trace.push(
+                `step=${step} ClaimReportSettled(${targetKey}, ${verdict}, conduct=${conductCount})`,
+              )
+            }
+          } else if (action === 8) {
+            const articleId = rng.pick(articles)
+            const authorId = rng.pick(people)
+            if (rng.chance(0.5)) {
+              const claimId = `wdc-${step}` as ClaimId
+              const wikidataId = rng.pick(wikidataIds)
+              yield* Effect.orDie(
+                runtime.append(
+                  WikiDepots.WikidataIdClaim,
+                  {
+                    claimId,
+                    articleId,
+                    wikidataId,
+                    provenance: { _tag: "CONTRIBUTOR", personId: authorId },
+                    claimedAt: nowUtc,
+                  },
+                  { commandId: nextCmd("wdc"), ackLevel: "appendAck", timestamp: nowUtc },
+                ),
+              )
+              knownWdClaimIds.push(claimId)
+              trace.push(`step=${step} WikidataIdClaim(${articleId}, ${wikidataId}, by=${authorId})`)
+            } else {
+              const claimId = `gbc-${step}` as ClaimId
+              const taxonId = rng.pick(gbifIds)
+              yield* Effect.orDie(
+                runtime.append(
+                  WikiDepots.GbifTaxonIdClaim,
+                  {
+                    claimId,
+                    articleId,
+                    taxonId,
+                    checklistKey: DEFAULT_GBIF_CHECKLIST_KEY,
+                    provenance: { _tag: "CONTRIBUTOR", personId: authorId },
+                    claimedAt: nowUtc,
+                  },
+                  { commandId: nextCmd("gbc"), ackLevel: "appendAck", timestamp: nowUtc },
+                ),
+              )
+              knownGbifClaimIds.push(claimId)
+              trace.push(`step=${step} GbifTaxonIdClaim(${articleId}, ${taxonId}, by=${authorId})`)
+            }
+          } else if (action === 9 && (knownWdClaimIds.length > 0 || knownGbifClaimIds.length > 0)) {
+            const pool = [...knownWdClaimIds, ...knownGbifClaimIds]
+            const claimId = rng.pick(pool)
+            const status = rng.pick(["APPROVED", "REJECTED"] as const)
+            yield* Effect.orDie(
+              runtime.append(
+                WikiDepots.ClaimEvaluated,
+                {
+                  evaluationId: `eval-${step}` as EvaluationId,
+                  claimId,
+                  status,
+                  evaluatedByPersonId: "founder" as PersonId,
+                  evaluatedAt: nowUtc,
+                },
+                { commandId: nextCmd("eval"), ackLevel: "appendAck", timestamp: nowUtc },
+              ),
+            )
+            trace.push(`step=${step} ClaimEvaluated(${claimId}, ${status})`)
+          } else if (action === 10) {
+            const batchSize = rng.int(1, 5)
+            const latestBefore = yield* Effect.orDie(runtime.storage.getLatestDepotOffset())
+            const committedBefore = yield* Effect.orDie(runtime.storage.getCommittedOffset())
+            if (latestBefore > committedBefore && rng.chance(crashProb)) {
+              failNextCommit = true
+            }
+            const beforeSnap = yield* Effect.orDie(runtime.snapshot())
+            const res = yield* runtime.processMicrobatch(batchSize).pipe(
+              Effect.map((r) => ({ ok: true as const, r })),
+              Effect.catchTag("StorageFaultError", () => Effect.succeed({ ok: false as const })),
+              Effect.orDie,
+            )
+            failNextCommit = false
+            if (!res.ok) {
+              const afterSnap = yield* Effect.orDie(runtime.snapshot())
+              if (afterSnap.committedOffset !== beforeSnap.committedOffset) {
+                throw new Error(
+                  `[DST seed=${config.seed} step=${step}] Crash leaked offset change: ${beforeSnap.committedOffset} -> ${afterSnap.committedOffset}`,
+                )
+              }
+              trace.push(
+                `step=${step} Microbatch CRASHED & rolled back cleanly at offset=${beforeSnap.committedOffset}`,
+              )
+            } else {
+              trace.push(`step=${step} Microbatch committed ${res.r.fromOffset}->${res.r.toOffset}`)
+            }
+          } else if (action === 11) {
+            const sweep = yield* Effect.orDie(runtime.dispatchWorkflows())
+            workflowsAttempted += sweep.attempted
+            trace.push(
+              `step=${step} DispatchWorkflows attempted=${sweep.attempted} ok=${sweep.completed}`,
+            )
+          } else if (action === 12) {
+            const rebuild = yield* Effect.orDie(
+              runtime.rebuild({ batchSize: rng.int(1, 6), keepPreviousGeneration: false }),
+            )
+            if (!rebuild.matchesPreviousSnapshot) {
+              throw new Error(
+                `[DST seed=${config.seed} step=${step}] Rebuild at offset=${rebuild.targetOffset} diverged from incremental snapshot!`,
+              )
+            }
+            rebuildsVerified += 1
+            trace.push(
+              `step=${step} Rebuild verified at offset=${rebuild.targetOffset} gen=${rebuild.generation}`,
+            )
+          } else {
+            const articleId = rng.pick(articles)
+            const authorId = rng.pick(people)
+            const appended = yield* Effect.orDie(
+              runtime.append(
+                WikiDepots.ArticleNameClaim,
+                {
+                  claimId: `name-${step}` as ClaimId,
+                  articleId,
+                  value: `Mandioca ${step}`,
+                  language: "pt",
+                  provenance: { _tag: "CONTRIBUTOR", personId: authorId },
+                  context: null,
+                },
+                { commandId: nextCmd("name"), ackLevel: "ack", timestamp: nowUtc },
+              ),
+            )
+            const committedAfterAck = yield* Effect.orDie(runtime.storage.getCommittedOffset())
+            if (committedAfterAck < appended.offset) {
+              throw new Error(
+                `[DST seed=${config.seed} step=${step}] Ack linearizability violated: committed=${committedAfterAck} < ackOffset=${appended.offset}`,
+              )
+            }
+            trace.push(`step=${step} AckAppend NameClaim offset=${appended.offset}`)
+          }
+
+          yield* Effect.orDie(assertAllInvariants(runtime, { seed: config.seed, step, trace }))
+        }
+
+        yield* Effect.orDie(runtime.drain())
+        yield* Effect.orDie(
+          assertAllInvariants(runtime, { seed: config.seed, step: config.steps + 1, trace }),
+        )
+        const finalRebuild = yield* Effect.orDie(
+          runtime.rebuild({ batchSize: 2, keepPreviousGeneration: true }),
+        )
+        if (!finalRebuild.matchesPreviousSnapshot) {
           throw new Error(
-            `[DST seed=${config.seed} step=${step}] Rebuild at offset=${rebuild.targetOffset} diverged from incremental snapshot!`,
+            `[DST seed=${config.seed}] Final rebuild at offset=${finalRebuild.targetOffset} diverged from incremental snapshot!`,
           )
         }
         rebuildsVerified += 1
-        trace.push(`step=${step} Rebuild verified at offset=${rebuild.targetOffset} gen=${rebuild.generation}`)
-      } else {
-        // Append a PersonReported or ArticleNameClaim with ackLevel="ack" (tests ack linearizability!)
-        const articleId = rng.pick(articles)
-        const authorId = rng.pick(people)
-        const appended = yield* Effect.orDie(
-          runtime.append(
-            WikiDepots.ArticleNameClaim,
-            {
-              claimId: `name-${step}`,
-              articleId,
-              value: `Mandioca ${step}`,
-              language: "pt",
-              provenance: { _tag: "CONTRIBUTOR", personId: authorId },
-              context: null,
-            },
-            { commandId: nextCmd("name"), ackLevel: "ack", timestampMs: virtualNowMs },
-          ),
-        )
-        const committedAfterAck = yield* Effect.orDie(runtime.storage.getCommittedOffset())
-        if (committedAfterAck < appended.offset) {
-          throw new Error(
-            `[DST seed=${config.seed} step=${step}] Ack linearizability violated: committed=${committedAfterAck} < ackOffset=${appended.offset}`,
-          )
-        }
-        trace.push(`step=${step} AckAppend NameClaim offset=${appended.offset}`)
-      }
 
-      // Check ALL engine & domain invariants on EVERY SINGLE TICK!
-      yield* Effect.orDie(assertAllInvariants(runtime, { seed: config.seed, step, trace }))
-    }
+        const totalDepotRecords = yield* Effect.orDie(runtime.storage.getLatestDepotOffset())
+        const committedOffset = yield* Effect.orDie(runtime.storage.getCommittedOffset())
 
-    // Final drain + full rebuild replay-equivalence check!
-    yield* Effect.orDie(runtime.drain())
-    yield* Effect.orDie(assertAllInvariants(runtime, { seed: config.seed, step: config.steps + 1, trace }))
-    const finalRebuild = yield* Effect.orDie(runtime.rebuild(2))
-    if (!finalRebuild.matchesPreviousSnapshot) {
-      throw new Error(
-        `[DST seed=${config.seed}] Final rebuild at offset=${finalRebuild.targetOffset} diverged from incremental snapshot!`,
-      )
-    }
-    rebuildsVerified += 1
-
-    const totalDepotRecords = yield* Effect.orDie(runtime.storage.getLatestDepotOffset())
-    const committedOffset = yield* Effect.orDie(runtime.storage.getCommittedOffset())
-
-    return {
-      seed: config.seed,
-      steps: config.steps,
-      totalDepotRecords,
-      committedOffset,
-      injectedCrashes,
-      guardedCommandsAccepted,
-      guardedCommandsRejected,
-      triggersAttempted,
-      rebuildsVerified,
-      trace,
-    } satisfies SimulationSummary
-  })
+        return {
+          seed: config.seed,
+          steps: config.steps,
+          totalDepotRecords,
+          committedOffset,
+          injectedCrashes,
+          guardedCommandsAccepted,
+          guardedCommandsRejected,
+          workflowsAttempted,
+          rebuildsVerified,
+          trace,
+        } satisfies SimulationSummary
+      }).pipe(Effect.provide(workflowEnvLayer))
+    }),
+  )
 }
