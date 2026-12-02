@@ -1,4 +1,9 @@
-import type { HeightSourceContribution, ResolvedDimension } from "./schemas.js"
+import type {
+  HeightSourceContribution,
+  PersonId,
+  ResolvedContextDimensions,
+  ResolvedDimension,
+} from "../schemas.js"
 
 export interface DimensionComparison {
   readonly dimension: "CLIMATE" | "ELEVATION" | "LOCATION"
@@ -34,10 +39,20 @@ function findLocation(dimensions: readonly ResolvedDimension[]) {
 }
 
 /**
- * Read-time affinity comparison (never stored in PStates):
- * compares reader dimensions to a claim's resolved context dimensions,
- * producing human-readable explanations and ranking claims without hiding any.
+ * Privacy gate: a context's resolved dimensions may only be exposed to affinity comparison
+ * if the context is PUBLIC, COMMUNITY (for authenticated viewers), or owned by the viewer.
+ * PRIVATE contexts NEVER leak location/elevation explanations to other readers!
  */
+export function isContextVisibleToViewer(
+  context: ResolvedContextDimensions,
+  viewerPersonId?: PersonId,
+): boolean {
+  if (context.visibility === "PUBLIC") return true
+  if (viewerPersonId !== undefined && context.ownerPersonId === viewerPersonId) return true
+  if (context.visibility === "COMMUNITY" && viewerPersonId !== undefined) return true
+  return false
+}
+
 export function compareContextAffinity(
   readerDimensions: readonly ResolvedDimension[],
   claimDimensions: readonly ResolvedDimension[],
@@ -47,7 +62,9 @@ export function compareContextAffinity(
   const readerClimate = findClimate(readerDimensions)
   const claimClimate = findClimate(claimDimensions)
   if (readerClimate !== undefined && claimClimate !== undefined) {
-    const tempDiff = Math.round((claimClimate.annualMeanTemperatureC - readerClimate.annualMeanTemperatureC) * 10) / 10
+    const tempDiff =
+      Math.round((claimClimate.annualMeanTemperatureC - readerClimate.annualMeanTemperatureC) * 10) /
+      10
     const samePattern = claimClimate.rainfallPattern === readerClimate.rainfallPattern
     const patternNote = samePattern
       ? `same rainfall pattern (${claimClimate.rainfallPattern})`
@@ -111,19 +128,20 @@ export function compareContextAffinity(
   return comparisons
 }
 
-/**
- * Ranks height contributions by closeness to the reader's dimensions while keeping
- * every contribution visible (context-free claims remain at the end, never hidden).
- */
 export function rankHeightsByReaderAffinity(
   contributions: readonly HeightSourceContribution[],
   readerDimensions: readonly ResolvedDimension[],
-  dimensionsByProfileContextId: ReadonlyMap<string, readonly ResolvedDimension[]>,
+  contextsById: ReadonlyMap<string, ResolvedContextDimensions>,
+  viewerPersonId?: PersonId,
 ): readonly RankedHeightContribution[] {
   const annotated = contributions.map((contribution, index) => {
-    const claimDimensions =
+    const claimContext =
       contribution.context?._tag === "PROFILE_CONTEXT"
-        ? (dimensionsByProfileContextId.get(contribution.context.profileContextId) ?? [])
+        ? contextsById.get(contribution.context.profileContextId)
+        : undefined
+    const claimDimensions =
+      claimContext !== undefined && isContextVisibleToViewer(claimContext, viewerPersonId)
+        ? claimContext.dimensions
         : []
     const comparisons = compareContextAffinity(readerDimensions, claimDimensions)
     const hasContextMatch = comparisons.length > 0

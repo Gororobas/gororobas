@@ -1,50 +1,54 @@
-import { Schema } from "effect"
+import { DateTime, Schema } from "effect"
 
-// ─── Primitives & Branded Identifiers ─────────────────────────────────────────
+// ─── Branded Domain Identifiers & Effect DateTime ─────────────────────────────
 
-export const ArticleId = Schema.NonEmptyString
+export const ArticleId = Schema.NonEmptyString.pipe(Schema.brand("ArticleId"))
 export type ArticleId = typeof ArticleId.Type
 
-export const PlaceArticleId = Schema.NonEmptyString
+export const PlaceArticleId = Schema.NonEmptyString.pipe(Schema.brand("PlaceArticleId"))
 export type PlaceArticleId = typeof PlaceArticleId.Type
 
-export const PersonId = Schema.NonEmptyString
+export const PersonId = Schema.NonEmptyString.pipe(Schema.brand("PersonId"))
 export type PersonId = typeof PersonId.Type
 
-export const PublicationId = Schema.NonEmptyString
+export const PublicationId = Schema.NonEmptyString.pipe(Schema.brand("PublicationId"))
 export type PublicationId = typeof PublicationId.Type
 
-export const ClaimId = Schema.NonEmptyString
+export const ClaimId = Schema.NonEmptyString.pipe(Schema.brand("ClaimId"))
 export type ClaimId = typeof ClaimId.Type
 
-export const ObservationId = Schema.NonEmptyString
+export const ObservationId = Schema.NonEmptyString.pipe(Schema.brand("ObservationId"))
 export type ObservationId = typeof ObservationId.Type
 
-export const ObservationValueKey = Schema.NonEmptyString
+export const ObservationValueKey = Schema.NonEmptyString.pipe(Schema.brand("ObservationValueKey"))
 export type ObservationValueKey = typeof ObservationValueKey.Type
 
-export const ReportId = Schema.NonEmptyString
+export const ReportId = Schema.NonEmptyString.pipe(Schema.brand("ReportId"))
 export type ReportId = typeof ReportId.Type
 
-export const PersonReportId = Schema.NonEmptyString
+export const PersonReportId = Schema.NonEmptyString.pipe(Schema.brand("PersonReportId"))
 export type PersonReportId = typeof PersonReportId.Type
 
-export const EvaluationId = Schema.NonEmptyString
+export const EvaluationId = Schema.NonEmptyString.pipe(Schema.brand("EvaluationId"))
 export type EvaluationId = typeof EvaluationId.Type
 
-export const ProfileContextId = Schema.NonEmptyString
+export const ProfileContextId = Schema.NonEmptyString.pipe(Schema.brand("ProfileContextId"))
 export type ProfileContextId = typeof ProfileContextId.Type
 
-export const WikidataId = Schema.NonEmptyString
+export const WikidataId = Schema.NonEmptyString.pipe(Schema.brand("WikidataId"))
 export type WikidataId = typeof WikidataId.Type
 
-export const GbifTaxonId = Schema.NonEmptyString
+export const GbifTaxonId = Schema.NonEmptyString.pipe(Schema.brand("GbifTaxonId"))
 export type GbifTaxonId = typeof GbifTaxonId.Type
 
-export const GbifChecklistKey = Schema.NonEmptyString
+export const GbifChecklistKey = Schema.NonEmptyString.pipe(Schema.brand("GbifChecklistKey"))
 export type GbifChecklistKey = typeof GbifChecklistKey.Type
 
-export const DEFAULT_GBIF_CHECKLIST_KEY = "7ddf754f-d193-4cc9-b351-99906754a03b"
+export const TargetKey = Schema.NonEmptyString.pipe(Schema.brand("TargetKey"))
+export type TargetKey = typeof TargetKey.Type
+
+export const DEFAULT_GBIF_CHECKLIST_KEY =
+  "7ddf754f-d193-4cc9-b351-99906754a03b" as GbifChecklistKey
 
 export const SupportedLanguage = Schema.Literals(["pt", "en", "es"])
 export type SupportedLanguage = typeof SupportedLanguage.Type
@@ -52,8 +56,30 @@ export type SupportedLanguage = typeof SupportedLanguage.Type
 export const InformationVisibility = Schema.Literals(["PUBLIC", "COMMUNITY", "PRIVATE"])
 export type InformationVisibility = typeof InformationVisibility.Type
 
-export const TimestampMs = Schema.Int
-export type TimestampMs = typeof TimestampMs.Type
+/** Effect v4 native UTC DateTime encoded cleanly as epoch milliseconds in canonical JSON. */
+export const UtcTimestamp = Schema.DateTimeUtcFromMillis
+export type UtcTimestamp = typeof UtcTimestamp.Type
+
+export const utcMs = (ms: number): DateTime.Utc => DateTime.makeUnsafe(ms)
+
+/** Safe min/max helpers avoiding `Math.min(...arr)` stack overflow at ~10^5 items. */
+export function safeMinNumber(values: Iterable<number>): number | null {
+  let min: number | null = null
+  for (const v of values) {
+    if (min === null || v < min) min = v
+  }
+  return min
+}
+
+export function safeMaxNumber(values: Iterable<number>): number | null {
+  let max: number | null = null
+  for (const v of values) {
+    if (max === null || v > max) max = v
+  }
+  return max
+}
+
+export const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 // ─── Provenance & Contexts ────────────────────────────────────────────────────
 
@@ -146,14 +172,22 @@ export const ClaimReportTarget = Schema.TaggedUnion({
 })
 export type ClaimReportTarget = typeof ClaimReportTarget.Type
 
-export const targetKeyOf = (target: ClaimReportTarget): string =>
-  target._tag === "CLAIM" ? `claim:${target.claimId}` : `obs:${target.valueKey}`
+export const targetKeyOf = (target: ClaimReportTarget): TargetKey =>
+  (target._tag === "CLAIM" ? `claim:${target.claimId}` : `obs:${target.valueKey}`) as TargetKey
+
+export const externalNameValueKey = (
+  provider: "wikidata" | "gbif",
+  articleId: ArticleId,
+  language: SupportedLanguage,
+  normalizedValue: string,
+): ObservationValueKey =>
+  `${provider}/${articleId}/name/${language}/${normalizedValue}` as ObservationValueKey
 
 // ─── Depot Event Schemas ──────────────────────────────────────────────────────
 
 export const PersonSignedUpEvent = Schema.Struct({
   personId: PersonId,
-  signedUpAtMs: TimestampMs,
+  signedUpAt: UtcTimestamp,
   /** Seeded/founding accounts start vouched so the trust graph has a root. */
   bootstrapVouched: Schema.optional(Schema.Boolean),
 })
@@ -163,7 +197,7 @@ export const PersonVouchedEvent = Schema.Struct({
   voucherId: PersonId,
   vouchedPersonId: PersonId,
   reason: Schema.NonEmptyString,
-  vouchedAtMs: TimestampMs,
+  vouchedAt: UtcTimestamp,
 })
 export type PersonVouchedEvent = typeof PersonVouchedEvent.Type
 
@@ -171,7 +205,7 @@ export const VouchWithdrawnEvent = Schema.Struct({
   voucherId: PersonId,
   vouchedPersonId: PersonId,
   reason: Schema.NullOr(Schema.NonEmptyString),
-  withdrawnAtMs: TimestampMs,
+  withdrawnAt: UtcTimestamp,
 })
 export type VouchWithdrawnEvent = typeof VouchWithdrawnEvent.Type
 
@@ -188,7 +222,7 @@ export const PersonReportedEvent = Schema.Struct({
   personId: PersonId,
   reason: PersonReportReason,
   note: Schema.NullOr(Schema.NonEmptyString),
-  reportedAtMs: TimestampMs,
+  reportedAt: UtcTimestamp,
   provenance: PersonReportProvenance,
 })
 export type PersonReportedEvent = typeof PersonReportedEvent.Type
@@ -199,7 +233,7 @@ export const PersonStandingDecidedEvent = Schema.Struct({
   settlesReportIds: Schema.Array(PersonReportId),
   reason: Schema.NonEmptyString,
   decidedByPersonId: PersonId,
-  decidedAtMs: TimestampMs,
+  decidedAt: UtcTimestamp,
 })
 export type PersonStandingDecidedEvent = typeof PersonStandingDecidedEvent.Type
 
@@ -210,7 +244,7 @@ export const ClaimReportedEvent = Schema.Struct({
   reason: ClaimReportReason,
   note: Schema.NullOr(Schema.NonEmptyString),
   reporterId: PersonId,
-  reportedAtMs: TimestampMs,
+  reportedAt: UtcTimestamp,
 })
 export type ClaimReportedEvent = typeof ClaimReportedEvent.Type
 
@@ -221,7 +255,7 @@ export const ClaimReportSettledEvent = Schema.Struct({
   note: Schema.NullOr(Schema.NonEmptyString),
   authorIds: Schema.Array(PersonId),
   settledByPersonId: PersonId,
-  settledAtMs: TimestampMs,
+  settledAt: UtcTimestamp,
 })
 export type ClaimReportSettledEvent = typeof ClaimReportSettledEvent.Type
 
@@ -230,7 +264,7 @@ export const ClaimEvaluatedEvent = Schema.Struct({
   claimId: ClaimId,
   status: Schema.Literals(["APPROVED", "REJECTED"]),
   evaluatedByPersonId: PersonId,
-  evaluatedAtMs: TimestampMs,
+  evaluatedAt: UtcTimestamp,
 })
 export type ClaimEvaluatedEvent = typeof ClaimEvaluatedEvent.Type
 
@@ -251,7 +285,6 @@ export const HeightClaimEvent = Schema.Struct({
   maximumCm: Schema.NullOr(Schema.Finite),
   provenance: ClaimProvenance,
   context: Schema.NullOr(ClaimContext),
-  /** Optional cultivar parent article so cultivar height displays parent range alongside. */
   cultivarParentArticleId: Schema.optional(Schema.NullOr(ArticleId)),
 })
 export type HeightClaimEvent = typeof HeightClaimEvent.Type
@@ -261,17 +294,31 @@ export const WikidataIdClaimEvent = Schema.Struct({
   articleId: ArticleId,
   wikidataId: WikidataId,
   provenance: ContributorProvenance,
-  claimedAtMs: TimestampMs,
+  claimedAt: UtcTimestamp,
 })
 export type WikidataIdClaimEvent = typeof WikidataIdClaimEvent.Type
 
-export const GbifTaxonIdClaimEvent = Schema.Struct({
+/**
+ * Historical V1 shape where `checklistKey` was optional.
+ * Upcasted lazily to V2 (where `checklistKey` is always explicitly stamped at append time).
+ */
+export const GbifTaxonIdClaimEventV1 = Schema.Struct({
   claimId: ClaimId,
   articleId: ArticleId,
   taxonId: GbifTaxonId,
   checklistKey: Schema.optional(GbifChecklistKey),
   provenance: ContributorProvenance,
-  claimedAtMs: TimestampMs,
+  claimedAt: UtcTimestamp,
+})
+
+/** V2 requires explicit `checklistKey` stamped at command/append time for replay determinism. */
+export const GbifTaxonIdClaimEvent = Schema.Struct({
+  claimId: ClaimId,
+  articleId: ArticleId,
+  taxonId: GbifTaxonId,
+  checklistKey: GbifChecklistKey,
+  provenance: ContributorProvenance,
+  claimedAt: UtcTimestamp,
 })
 export type GbifTaxonIdClaimEvent = typeof GbifTaxonIdClaimEvent.Type
 
@@ -319,7 +366,7 @@ export type ElevationBandClimate = typeof ElevationBandClimate.Type
 export const PlaceClimateProfileComputedEvent = Schema.Struct({
   placeArticleId: PlaceArticleId,
   dataset: Schema.NonEmptyString,
-  computedAtMs: TimestampMs,
+  computedAt: UtcTimestamp,
   annualMeanTemperatureC: Schema.Finite,
   annualPrecipitationMm: Schema.Finite,
   rainfallPattern: Schema.NonEmptyString,
@@ -334,11 +381,13 @@ export const WikidataRecordReceivedEvent = Schema.Struct({
     articleId: ArticleId,
     provenance: WikidataSelectionProvenance,
   }),
-  fetchedAtMs: TimestampMs,
+  fetchedAt: UtcTimestamp,
   lastrevid: Schema.Int,
   labels: Schema.Record(Schema.NonEmptyString, Schema.NonEmptyString),
   /** Unambiguous GBIF taxon ID extracted from Wikidata P846 if present. */
   gbifTaxonIds: Schema.Array(GbifTaxonId),
+  /** Checklist key stamped at fetch/append time (never defaulted inside stage). */
+  checklistKey: GbifChecklistKey,
 })
 export type WikidataRecordReceivedEvent = typeof WikidataRecordReceivedEvent.Type
 
@@ -350,7 +399,7 @@ export const GbifTaxonMetadataReceivedEvent = Schema.Struct({
     provenance: GbifSelectionProvenance,
     checklistKey: GbifChecklistKey,
   }),
-  fetchedAtMs: TimestampMs,
+  fetchedAt: UtcTimestamp,
   scientificName: Schema.NonEmptyString,
   taxonRank: Schema.NonEmptyString,
   classification: Schema.Array(
@@ -375,7 +424,7 @@ export const ExternalFetchFailedEvent = Schema.Struct({
     GBIF: { taxonId: GbifTaxonId, checklistKey: GbifChecklistKey },
   }),
   articleId: ArticleId,
-  failedAtMs: TimestampMs,
+  failedAt: UtcTimestamp,
   error: Schema.TaggedUnion({
     NOT_FOUND: {},
     REDIRECTED: { redirectedToWikidataId: WikidataId },
@@ -392,22 +441,23 @@ export const PersonStanding = Schema.TaggedUnion({
       Schema.Struct({
         voucherId: PersonId,
         reason: Schema.NonEmptyString,
-        vouchedAtMs: TimestampMs,
+        vouchedAt: UtcTimestamp,
       }),
     ),
   },
   BLOCKED: {
     reason: Schema.NonEmptyString,
     decidedByPersonId: PersonId,
-    decidedAtMs: TimestampMs,
+    decidedAt: UtcTimestamp,
   },
 })
 export type PersonStanding = typeof PersonStanding.Type
 
 export const VoucherHistoryEntry = Schema.Struct({
+  vouchKey: Schema.NonEmptyString,
   vouchedPersonId: PersonId,
-  vouchedAtMs: TimestampMs,
-  withdrawnAtMs: Schema.NullOr(TimestampMs),
+  vouchedAt: UtcTimestamp,
+  withdrawnAt: Schema.NullOr(UtcTimestamp),
 })
 export type VoucherHistoryEntry = typeof VoucherHistoryEntry.Type
 
@@ -415,7 +465,7 @@ export const OpenPersonReportEntry = Schema.Struct({
   reportId: PersonReportId,
   reason: PersonReportReason,
   provenance: PersonReportProvenance,
-  reportedAtMs: TimestampMs,
+  reportedAt: UtcTimestamp,
 })
 export type OpenPersonReportEntry = typeof OpenPersonReportEntry.Type
 
@@ -423,7 +473,7 @@ export const OpenClaimReportSummary = Schema.Struct({
   reportId: ReportId,
   reason: ClaimReportReason,
   reporterId: PersonId,
-  reportedAtMs: TimestampMs,
+  reportedAt: UtcTimestamp,
 })
 export type OpenClaimReportSummary = typeof OpenClaimReportSummary.Type
 
@@ -449,10 +499,10 @@ export type ClaimVisibilityState = typeof ClaimVisibilityState.Type
 export const PersonReportOutcomes = Schema.Struct({
   upheldConductVerdicts: Schema.Array(
     Schema.Struct({
-      targetKey: Schema.NonEmptyString,
+      targetKey: TargetKey,
       reportIds: Schema.Array(ReportId),
       reasons: Schema.Array(ConductReportReason),
-      settledAtMs: TimestampMs,
+      settledAt: UtcTimestamp,
     }),
   ),
   reports: Schema.Struct({
@@ -465,17 +515,17 @@ export type PersonReportOutcomes = typeof PersonReportOutcomes.Type
 
 export const VoucherRecordOutcome = Schema.TaggedUnion({
   IN_GOOD_STANDING: {},
-  WITHDRAWN: { withdrawnAtMs: TimestampMs },
-  BLOCKED: { reason: Schema.NonEmptyString, blockedAtMs: TimestampMs },
-  REVOKED: { revokedAtMs: TimestampMs },
-  UPHELD_CONDUCT_VERDICTS: { targetKeys: Schema.Array(Schema.NonEmptyString) },
+  WITHDRAWN: { withdrawnAt: UtcTimestamp },
+  BLOCKED: { reason: Schema.NonEmptyString, blockedAt: UtcTimestamp },
+  REVOKED: { revokedAt: UtcTimestamp },
+  UPHELD_CONDUCT_VERDICTS: { targetKeys: Schema.Array(TargetKey) },
 })
 export type VoucherRecordOutcome = typeof VoucherRecordOutcome.Type
 
 export const VoucherRecordEntry = Schema.Struct({
   vouchedPersonId: PersonId,
-  vouchedAtMs: TimestampMs,
-  withdrawnAtMs: Schema.NullOr(TimestampMs),
+  vouchedAt: UtcTimestamp,
+  withdrawnAt: Schema.NullOr(UtcTimestamp),
   outcome: VoucherRecordOutcome,
 })
 export type VoucherRecordEntry = typeof VoucherRecordEntry.Type
@@ -490,7 +540,7 @@ export type ProfileContextValue = typeof ProfileContextValue.Type
 
 export const PlaceClimateSummary = Schema.Struct({
   dataset: Schema.NonEmptyString,
-  computedAtMs: TimestampMs,
+  computedAt: UtcTimestamp,
   annualMeanTemperatureC: Schema.Finite,
   annualPrecipitationMm: Schema.Finite,
   rainfallPattern: Schema.NonEmptyString,
@@ -525,6 +575,17 @@ export const ResolvedDimension = Schema.TaggedUnion({
 })
 export type ResolvedDimension = typeof ResolvedDimension.Type
 
+/**
+ * Preserves `ownerPersonId` and `visibility` alongside resolved dimensions so
+ * read-time affinity queries NEVER leak `PRIVATE` contexts to other readers.
+ */
+export const ResolvedContextDimensions = Schema.Struct({
+  ownerPersonId: PersonId,
+  visibility: InformationVisibility,
+  dimensions: Schema.Array(ResolvedDimension),
+})
+export type ResolvedContextDimensions = typeof ResolvedContextDimensions.Type
+
 export const SelectedWikidataArticle = Schema.Struct({
   articleId: ArticleId,
   provenance: WikidataSelectionProvenance,
@@ -534,7 +595,7 @@ export type SelectedWikidataArticle = typeof SelectedWikidataArticle.Type
 export const WikidataIdConflict = Schema.Struct({
   selected: Schema.Struct({ articleId: ArticleId, claimId: ClaimId }),
   conflicting: Schema.Array(Schema.Struct({ articleId: ArticleId, claimId: ClaimId })),
-  sinceMs: TimestampMs,
+  since: UtcTimestamp,
 })
 export type WikidataIdConflict = typeof WikidataIdConflict.Type
 
@@ -550,7 +611,7 @@ export const GbifTaxonIdConflict = Schema.Struct({
   conflicting: Schema.Array(
     Schema.Struct({ articleId: ArticleId, provenance: GbifSelectionProvenance }),
   ),
-  sinceMs: TimestampMs,
+  since: UtcTimestamp,
 })
 export type GbifTaxonIdConflict = typeof GbifTaxonIdConflict.Type
 
@@ -612,35 +673,35 @@ export const HeightSummary = Schema.Struct({
 export type HeightSummary = typeof HeightSummary.Type
 
 export const ModerationQueueItem = Schema.TaggedUnion({
-  WIKIDATA_ID_CONFLICT: { wikidataId: WikidataId, sinceMs: TimestampMs },
-  GBIF_TAXON_ID_CONFLICT: { taxonId: GbifTaxonId, sinceMs: TimestampMs },
+  WIKIDATA_ID_CONFLICT: { wikidataId: WikidataId, since: UtcTimestamp },
+  GBIF_TAXON_ID_CONFLICT: { taxonId: GbifTaxonId, since: UtcTimestamp },
   CLAIM_REPORTS: {
-    targetKey: Schema.NonEmptyString,
+    targetKey: TargetKey,
     hasConductReason: Schema.Boolean,
     reasons: Schema.Array(ClaimReportReason),
-    sinceMs: TimestampMs,
+    since: UtcTimestamp,
   },
   EXTERNAL_FETCH_FAILED: {
     articleId: ArticleId,
     targetKey: Schema.NonEmptyString,
     errorKind: Schema.Literals(["NOT_FOUND", "REDIRECTED"]),
-    sinceMs: TimestampMs,
+    since: UtcTimestamp,
   },
   PERSON_REPORTS: {
     personId: PersonId,
     reasons: Schema.Array(PersonReportReason),
     priority: Schema.Literals(["HIGH", "NORMAL"]),
-    sinceMs: TimestampMs,
+    since: UtcTimestamp,
   },
   REPEATED_CONDUCT_VERDICTS: {
     personId: PersonId,
     verdictCount: Schema.Int,
-    sinceMs: TimestampMs,
+    since: UtcTimestamp,
   },
   BLOCKED_VOUCHER_VOUCHEE_REVIEW: {
     voucherId: PersonId,
     vouchedPersonId: PersonId,
-    sinceMs: TimestampMs,
+    since: UtcTimestamp,
   },
 })
 export type ModerationQueueItem = typeof ModerationQueueItem.Type

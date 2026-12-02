@@ -1,40 +1,107 @@
-import { Data } from "effect"
+import { Schema } from "effect"
 
-export class CommandIdConflictError extends Data.TaggedError("CommandIdConflictError")<{
-  readonly depot: string
-  readonly commandId: string
-  readonly existingOffset: number
-}> {}
+// ─── Branded Engine Primitives ────────────────────────────────────────────────
 
-export class GraphValidationError extends Data.TaggedError("GraphValidationError")<{
-  readonly errors: readonly string[]
-}> {}
+export const DepotOffset = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+  Schema.brand("DepotOffset"),
+)
+export type DepotOffset = typeof DepotOffset.Type
 
-export class OwnershipViolationError extends Data.TaggedError("OwnershipViolationError")<{
-  readonly transformationId: string
-  readonly pstateName: string
-  readonly operation: "write" | "remove" | "read"
-}> {}
+export const Generation = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).pipe(
+  Schema.brand("Generation"),
+)
+export type Generation = typeof Generation.Type
 
-export class CodecError extends Data.TaggedError("CodecError")<{
-  readonly target: string
-  readonly message: string
-}> {}
+export const TopologyName = Schema.NonEmptyString.pipe(Schema.brand("TopologyName"))
+export type TopologyName = typeof TopologyName.Type
 
-export class StorageFaultError extends Data.TaggedError("StorageFaultError")<{
-  readonly operation: string
-  readonly message: string
-}> {}
+export const asDepotOffset = (n: number): DepotOffset => n as DepotOffset
+export const asGeneration = (n: number): Generation => n as Generation
 
-export class CommandRejectedError extends Data.TaggedError("CommandRejectedError")<{
-  readonly commandName: string
-  readonly reason: string
-}> {}
+// ─── Serializable Schema.TaggedError Hierarchy ────────────────────────────────
 
-export class OffsetOutOfRangeError extends Data.TaggedError("OffsetOutOfRangeError")<{
-  readonly expectedOffset: number
-  readonly actualOffset: number
-}> {}
+export class CommandIdConflictError extends Schema.TaggedError<CommandIdConflictError>()(
+  "CommandIdConflictError",
+  {
+    depot: Schema.String,
+    commandId: Schema.String,
+    existingOffset: Schema.Int,
+  },
+) {}
+
+export class GraphValidationError extends Schema.TaggedError<GraphValidationError>()(
+  "GraphValidationError",
+  {
+    errors: Schema.Array(Schema.String),
+  },
+) {}
+
+export class OwnershipViolationError extends Schema.TaggedError<OwnershipViolationError>()(
+  "OwnershipViolationError",
+  {
+    stageId: Schema.String,
+    targetName: Schema.String,
+    operation: Schema.Literals(["read", "write", "remove", "emitDepot", "enqueueWorkflow"]),
+  },
+) {}
+
+export class CodecError extends Schema.TaggedError<CodecError>()("CodecError", {
+  target: Schema.String,
+  message: Schema.String,
+}) {}
+
+export class StorageFaultError extends Schema.TaggedError<StorageFaultError>()("StorageFaultError", {
+  operation: Schema.String,
+  message: Schema.String,
+}) {}
+
+export class CommandRejectedError extends Schema.TaggedError<CommandRejectedError>()(
+  "CommandRejectedError",
+  {
+    commandName: Schema.String,
+    reason: Schema.String,
+  },
+) {}
+
+export class OffsetOutOfRangeError extends Schema.TaggedError<OffsetOutOfRangeError>()(
+  "OffsetOutOfRangeError",
+  {
+    expectedOffset: Schema.Int,
+    actualOffset: Schema.Int,
+  },
+) {}
+
+export class UnknownDepotError extends Schema.TaggedError<UnknownDepotError>()("UnknownDepotError", {
+  depot: Schema.String,
+  offset: Schema.Int,
+}) {}
+
+export class WorkflowDispatchError extends Schema.TaggedError<WorkflowDispatchError>()(
+  "WorkflowDispatchError",
+  {
+    workflowName: Schema.String,
+    idempotencyKey: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
+export class TransientWorkflowError extends Schema.TaggedError<TransientWorkflowError>()(
+  "TransientWorkflowError",
+  {
+    workflowName: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
+export class PermanentWorkflowError extends Schema.TaggedError<PermanentWorkflowError>()(
+  "PermanentWorkflowError",
+  {
+    workflowName: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
+export type StageError = OwnershipViolationError | StorageFaultError | CodecError
 
 export type RamaError =
   | CommandIdConflictError
@@ -44,3 +111,7 @@ export type RamaError =
   | StorageFaultError
   | CommandRejectedError
   | OffsetOutOfRangeError
+  | UnknownDepotError
+  | WorkflowDispatchError
+  | TransientWorkflowError
+  | PermanentWorkflowError
