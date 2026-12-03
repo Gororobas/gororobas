@@ -1,1 +1,0 @@
-export { ChatRoomBlock } from './block'

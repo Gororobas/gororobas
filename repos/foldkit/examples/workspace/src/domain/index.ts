@@ -1,7 +1,0 @@
-export * as Issue from './issue'
-export * as Member from './member'
-export * as Notification from './notification'
-export * as Project from './project'
-export * as SavedView from './savedView'
-export * as Workspace from './workspace'
-export { initialWorkspace } from './seed'

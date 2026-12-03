@@ -1,1 +1,0 @@
-export { ChildBlock } from './block'

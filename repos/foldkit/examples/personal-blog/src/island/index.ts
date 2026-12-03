@@ -1,1 +1,0 @@
-export { islandAttributes } from './islandAttributes'

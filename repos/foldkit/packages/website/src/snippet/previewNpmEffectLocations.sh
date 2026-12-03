@@ -1,1 +1,0 @@
-npm query '[name="effect"]'
