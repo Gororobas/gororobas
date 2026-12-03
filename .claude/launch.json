@@ -71,6 +71,28 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--dir", "/Users/h/dev/live-draft-solid", "--pm-on-fail=ignore", "dev"],
       "port": 3000
+    },
+    {
+      "name": "claims-server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@gororobas/claims-server", "start"],
+      "env": {
+        "API_PORT": "4300",
+        "JAZZ_DATA_DIR": "data/jazz-migrated",
+        "GEL_DEBUG_DIR": "../../packages/migration/debug",
+        "SYNTROPEDIA_PATH": "../server/scripts/syntropedia/syntropedia-plants.json"
+      },
+      "port": 4300
+    },
+    {
+      "name": "claims-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@gororobas/claims-web", "dev"],
+      "env": {
+        "WEB_PORT": "4550",
+        "API_PORT": "4300"
+      },
+      "port": 4550
     }
   ]
 }

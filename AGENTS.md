@@ -26,11 +26,11 @@ Do not set `as any`, `@ts-ignore` or `@ts-expect-error` when you're stuck. Think
 
 ## Vendors references
 
-Search vendor code by explicit path (for example, `rg X repos/effect`); root searches exclude `repos/` via `.ignore`.
+Search vendor code by explicit path (for example, `rg X repos/foldkit`); root searches exclude `repos/` via `.ignore`. Effect and other references declared in `agent-reference.json` are fetched with `npx agent-reference get <name> --path`.
 
-We're using Effect v4, which includes some breaking changes from Effect v3. Make sure to read the repos/effect folder  (which is a git subtree) to go through the new version's source code when proposing changes.
+We're using Effect v4, which includes some breaking changes from Effect v3. Make sure to read its source (`npx agent-reference get effect --path`) when proposing changes.
 
-Foldkit, @yielded/auth, Loro and Turso also have their monorepos available for reference under the `./repos` folder.
+Foldkit, @yielded/auth, Loro and Turso have their monorepos available for reference under the `./repos` folder.
 
 ## Database
 

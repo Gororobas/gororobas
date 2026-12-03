@@ -14,7 +14,7 @@ import {
   ConsoleSpanExporter,
   SimpleSpanProcessor,
   type ReadableSpan,
-} from "@opentelemetry/sdk-trace-base"
+} from "@opentelemetry/sdk-trace"
 import { Array as EffectArray, Effect, Layer, Record } from "effect"
 
 const logWarningSync = (message: string) => Effect.runSync(Effect.logWarning(message))
@@ -136,7 +136,7 @@ export const TelemetryLayer = Layer.unwrap(
 
       // Create span processor based on export configuration
       const exporter = createSpanExporter(config.export)
-      const spanProcessor = new SimpleSpanProcessor(exporter)
+      const spanProcessor = new SimpleSpanProcessor({ exporter })
 
       return NodeSdk.layer(() => ({
         resource: {

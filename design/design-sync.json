@@ -3,151 +3,151 @@
     {
       "designNode": "ui/app-shell",
       "source": "ui/app-shell",
-      "sourceHash": "724f278c85295439",
+      "sourceHash": "32c8940b8aa7eca4",
       "kind": "component"
     },
     {
       "designNode": "ui/chip",
       "source": "ui/chip",
-      "sourceHash": "13df001e81ee028e",
+      "sourceHash": "a6cfb2c2d18641e6",
       "kind": "component"
     },
     {
       "designNode": "ui/tab-navigation",
       "source": "ui/tab-navigation",
-      "sourceHash": "1fe92d6fe4ee81c2",
+      "sourceHash": "ccc2ea5d7b8154f2",
       "kind": "component"
     },
     {
       "designNode": "ui/section-card",
       "source": "ui/section-card",
-      "sourceHash": "8db903ae12944eba",
+      "sourceHash": "b83c5c54ecd445f1",
       "kind": "component"
     },
     {
       "designNode": "ui/profile-avatar",
       "source": "ui/profile-avatar",
-      "sourceHash": "96f5a75f5d636e7e",
+      "sourceHash": "0fa12e5b11187afb",
       "kind": "component"
     },
     {
       "designNode": "ui/profile-row",
       "source": "ui/profile-row",
-      "sourceHash": "73896ad69fe23ff3",
+      "sourceHash": "35a32290b625ba4f",
       "kind": "component"
     },
     {
       "designNode": "ui/thumbnail",
       "source": "ui/thumbnail",
-      "sourceHash": "8162202fb81ceb40",
+      "sourceHash": "2c61a56108be4f9b",
       "kind": "component"
     },
     {
       "designNode": "ui/empty-state",
       "source": "ui/empty-state",
-      "sourceHash": "a5be4813d80eb5e3",
+      "sourceHash": "52745ce13a59d045",
       "kind": "component"
     },
     {
       "designNode": "ui/media-credit",
       "source": "ui/media-credit",
-      "sourceHash": "909578dee73f0904",
+      "sourceHash": "6e83fe7d2d7a80c1",
       "kind": "component"
     },
     {
       "designNode": "ui/publication-card",
       "source": "ui/publication-card",
-      "sourceHash": "079d2696680ab143",
+      "sourceHash": "dc026dcdf2eabbba",
       "kind": "component"
     },
     {
       "designNode": "ui/wiki-article-row",
       "source": "ui/wiki-article-row",
-      "sourceHash": "3265b473b69a1869",
+      "sourceHash": "cd147f29b5075fe5",
       "kind": "component"
     },
     {
       "designNode": "ui/wiki-article-card",
       "source": "ui/wiki-article-card",
-      "sourceHash": "d6b4cb5928b495ca",
+      "sourceHash": "55c0699d9d0a16ba",
       "kind": "component"
     },
     {
       "designNode": "icon",
       "source": "ui/icons",
-      "sourceHash": "5812274a5870ae18",
+      "sourceHash": "a7b3f236dda25ca5",
       "kind": "component"
     },
     {
       "designNode": "wiki-article/header",
       "source": "blocks/wiki-article/view/view.ts",
-      "sourceHash": "cb8d5318a1833d57",
+      "sourceHash": "a24edcd9501a6d24",
       "kind": "component"
     },
     {
       "designNode": "wiki-article/overview-fact",
       "source": "blocks/wiki-article/view/overview",
-      "sourceHash": "3d643916b38f17bd",
+      "sourceHash": "3987afdec6d92ec1",
       "kind": "component"
     },
     {
       "designNode": "wiki-article/bookmark-picker",
       "source": "blocks/wiki-article/view/bookmark-picker.ts",
-      "sourceHash": "a28df744aecadb0c",
+      "sourceHash": "84473f4247ae2bd9",
       "kind": "component"
     },
     {
       "designNode": "wiki-article/contributor-row",
       "source": "blocks/wiki-article/view/about.ts",
-      "sourceHash": "14cb56a2083c990f",
+      "sourceHash": "5947fe4db70dc62d",
       "kind": "component"
     },
     {
       "designNode": "search",
       "source": "blocks/search",
-      "sourceHash": "e01e1a26a893ab25",
+      "sourceHash": "010b7cee7f60e3b1",
       "kind": "component"
     },
     {
       "designNode": "Article · About · mobile",
       "source": "blocks/wiki-article/view",
-      "sourceHash": "b2fb8dc0a3e44e86",
+      "sourceHash": "ac8d7da858a6e90e",
       "kind": "screen"
     },
     {
       "designNode": "Article · Publications · mobile",
       "source": "blocks/wiki-article/view",
-      "sourceHash": "b2fb8dc0a3e44e86",
+      "sourceHash": "ac8d7da858a6e90e",
       "kind": "screen"
     },
     {
       "designNode": "Article · Photos · mobile",
       "source": "blocks/wiki-article/view",
-      "sourceHash": "b2fb8dc0a3e44e86",
+      "sourceHash": "ac8d7da858a6e90e",
       "kind": "screen"
     },
     {
       "designNode": "Article · Contributions · mobile",
       "source": "blocks/wiki-article/view",
-      "sourceHash": "b2fb8dc0a3e44e86",
+      "sourceHash": "ac8d7da858a6e90e",
       "kind": "screen"
     },
     {
       "designNode": "Article · About · desktop",
       "source": "blocks/wiki-article/view",
-      "sourceHash": "b2fb8dc0a3e44e86",
+      "sourceHash": "ac8d7da858a6e90e",
       "kind": "screen"
     },
     {
       "designNode": "Search · Browse · mobile",
       "source": "blocks/search",
-      "sourceHash": "e01e1a26a893ab25",
+      "sourceHash": "010b7cee7f60e3b1",
       "kind": "screen"
     },
     {
       "designNode": "Search · Results · mobile",
       "source": "blocks/search",
-      "sourceHash": "e01e1a26a893ab25",
+      "sourceHash": "010b7cee7f60e3b1",
       "kind": "screen"
     }
   ],
@@ -160,7 +160,6 @@
     "app-input",
     "app-popover",
     "choice-row",
-    "drawer",
     "filter-chips",
     "loading-state",
     "mysterious-author",
