@@ -50,13 +50,13 @@ const stackStyle = Style.make({
 
 const photoStripStyle = Style.make({
   display: "flex",
-  flexWrap: "wrap",
-  gap: space[2],
+  gap: space[3],
 })
 
 const thumbStyle = Style.make({
-  inlineSize: space[12],
-  blockSize: space[12],
+  flex: "1 1 0",
+  minInlineSize: 0,
+  aspectRatio: "165 / 125",
   objectFit: "cover",
   borderRadius: radius.md,
 })
@@ -605,7 +605,7 @@ const definePhotoGalleryProperty = <Msg>(): PropertyDefinition<Msg> =>
             title: "Fotos",
           }),
         onNonEmpty: (items) => {
-          const preview = EffectArray.take(items, 4)
+          const preview = EffectArray.take(items, 2)
 
           return {
             id: "photo-gallery",

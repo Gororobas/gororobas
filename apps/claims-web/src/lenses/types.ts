@@ -1,7 +1,7 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import type { ClaimType } from "@gororobas/claims-domain"
 import type { Effect, Option } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import type { LensId } from "../routes.js"
 import type { ArticleDataBundle } from "../services/jazz-session-service.js"

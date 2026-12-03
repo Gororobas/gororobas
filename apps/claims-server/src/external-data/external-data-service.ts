@@ -25,6 +25,7 @@ import { IdGen } from "@gororobas/domain"
 import {
   Array as EffectArray,
   Clock,
+  Config,
   Context,
   DateTime,
   Effect,
@@ -35,7 +36,7 @@ import {
   Result,
   Schema,
 } from "effect"
-import { HttpClient, HttpClientResponse } from "effect/http"
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { JazzBackend } from "jazz-tools/effect/backend"
 
 import { ExternalIdsService } from "../lenses/external-ids-service.js"
@@ -276,7 +277,15 @@ export class ExternalDataService extends Context.Service<
   }
 >()("claims-server/ExternalDataService") {
   static readonly make = Effect.fn("ExternalDataService.make")(function* () {
-    const http = yield* HttpClient.HttpClient
+    // Wikimedia answers requests without a descriptive User-Agent with 429.
+    const userAgent = yield* Config.String("EXTERNAL_DATA_USER_AGENT").pipe(
+      Config.withDefault("Gororobas/1.0 (https://gororobas.com)"),
+    )
+
+    const http = (yield* HttpClient.HttpClient).pipe(
+      HttpClient.mapRequest(HttpClientRequest.setHeader("User-Agent", userAgent)),
+    )
+
     const jazzBackend = yield* JazzBackend
     const externalIdsService = yield* ExternalIdsService
     const syntropedia = yield* SyntropediaCatalogService

@@ -12,8 +12,6 @@
   },
   "dependencies": {
     "@effect/platform-browser": "catalog:",
-    "@effect/ui": "catalog:",
-    "@effect/ui-kit": "catalog:",
     "@fontsource-variable/alan-sans": "^5.3.1",
     "@gororobas/claims-domain": "workspace:^",
     "@gororobas/domain": "workspace:^",

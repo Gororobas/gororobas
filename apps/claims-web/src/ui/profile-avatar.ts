@@ -1,9 +1,9 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import type { ProfileRecord } from "@gororobas/claims-domain"
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { appText } from "./app-text.js"
 import {

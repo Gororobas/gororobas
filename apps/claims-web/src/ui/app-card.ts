@@ -1,7 +1,7 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import { Recipe, Style, When } from "@pleat/core"
 import { css } from "@pleat/ui"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { focusRingDeclarations } from "./styles/focus-ring.js"
 import { borderWidth, radius, space, toneColors, toneStyle, type Tone } from "./theme/index.js"

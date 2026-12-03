@@ -1,8 +1,8 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import { Recipe, Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Match } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import {
   fontSize,

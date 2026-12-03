@@ -1,5 +1,5 @@
-import { Route } from "@effect/ui"
 import { Effect, Schema } from "effect"
+import { Route } from "effect/ui"
 
 export const LensId = Schema.Literals(["overview", "agroforestry", "culinary", "botany"])
 

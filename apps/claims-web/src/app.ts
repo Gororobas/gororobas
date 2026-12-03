@@ -1,19 +1,28 @@
-import { Command, Head, Router, UiSchema } from "@effect/ui"
-import { Html, HtmlHead } from "@effect/ui/html"
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Schema } from "effect"
+import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Html, HtmlHead } from "effect/ui/html"
 
 import { AppHeader } from "./components/app-header.js"
 import { ArticlePage } from "./pages/article-page.js"
 import { HomePage } from "./pages/home-page.js"
 import { AppRoute } from "./routes.js"
-import { appButton, appCard, appText, measure, space, toneStyle } from "./ui/index.js"
+import {
+  appButton,
+  appCard,
+  appText,
+  bottomNavigation,
+  measure,
+  space,
+  toneStyle,
+} from "./ui/index.js"
 
 const AppNavigation = Router.navigable(AppRoute)
 
 const shellStyle = Style.make({
   minBlockSize: "100dvh",
+  paddingBlockEnd: space[12],
   display: "flex",
   flexDirection: "column",
 })
@@ -81,5 +90,18 @@ export const App = Html.component({
             ),
         }),
       ),
+      bottomNavigation(h, {
+        items: [
+          {
+            label: "Enciclopédia",
+            href: AppRoute.Home.href(),
+            isCurrent: AppRoute.match(route, {
+              Home: () => true,
+              Article: () => true,
+              NotFound: () => false,
+            }),
+          },
+        ],
+      }),
     ),
 })

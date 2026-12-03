@@ -1,7 +1,7 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { appText } from "./app-text.js"
 import { borderWidth, radius, space, toneColors } from "./theme/index.js"

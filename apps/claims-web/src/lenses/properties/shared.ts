@@ -1,5 +1,3 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import {
   type ClaimAdded,
   type ClaimType,
@@ -14,6 +12,8 @@ import {
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray, Effect, HashMap, Option, Order, Result } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import type { ArticleDataBundle } from "../../services/jazz-session-service.js"
 import {

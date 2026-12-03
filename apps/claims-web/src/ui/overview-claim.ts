@@ -1,7 +1,7 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import { Style, When } from "@pleat/core"
 import { css } from "@pleat/ui"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { appText } from "./app-text.js"
 import { focusRingDeclarations } from "./styles/focus-ring.js"
@@ -13,20 +13,18 @@ const rowButtonStyle = Style.make({
   gap: space[2],
   inlineSize: "100%",
   textAlign: "start",
-  padding: space[4],
-  borderRadius: radius.lg,
-  borderWidth: borderWidth.hairline,
+  paddingBlock: space[3],
+  paddingInline: 0,
+  borderWidth: 0,
+  borderBlockEndWidth: borderWidth.hairline,
   borderStyle: "solid",
   borderColor: toneColors.border,
-  backgroundColor: toneColors.backgroundCard,
+  backgroundColor: "transparent",
   cursor: "pointer",
   transitionProperty: "background-color, border-color",
   transitionDuration: duration.control,
 }).pipe(
-  Style.when(When.hover, {
-    backgroundColor: toneColors.hover,
-    borderColor: toneColors.borderStrong,
-  }),
+  Style.when(When.hover, { borderColor: toneColors.borderStrong }),
   Style.when(When.focusVisible, focusRingDeclarations),
 )
 
@@ -34,13 +32,15 @@ const topMetaRowStyle = Style.make({
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
-  gap: space[2],
+  gap: space[3],
   inlineSize: "100%",
 })
 
 const badgesRowStyle = Style.make({
   display: "inline-flex",
   alignItems: "center",
+  flexShrink: 0,
+  whiteSpace: "nowrap",
   gap: space[2],
 })
 
@@ -49,10 +49,15 @@ const countPillStyle = Style.make({
   alignItems: "center",
   gap: space[1],
   paddingBlock: space[1],
-  paddingInline: space[2],
-  borderRadius: radius.full,
-  backgroundColor: toneColors.backgroundMuted,
+  paddingInline: 0,
+  whiteSpace: "nowrap",
   color: toneColors.foregroundMuted,
+})
+
+const usersIconStyle = Style.make({
+  inlineSize: space[4],
+  blockSize: space[4],
+  flexShrink: 0,
 })
 
 const divergedPillStyle = Style.make({
@@ -64,6 +69,24 @@ const divergedPillStyle = Style.make({
   backgroundColor: tones.primary.ramp[200],
   color: tones.neutral.ramp[900],
 })
+
+const usersIcon = <Msg>(h: Html.H<Msg>): View.Input<Msg> =>
+  h.svg
+    .attr("viewBox", "0 0 24 24")
+    .attr("fill", "currentColor")
+    .attr("aria-hidden", "true")
+    .pipe(css(usersIconStyle))
+    .children(
+      h.circle.attr("cx", "9").attr("cy", "6").attr("r", "4"),
+      h.ellipse.attr("cx", "9").attr("cy", "17").attr("rx", "7").attr("ry", "4"),
+      h.circle.attr("cx", "15").attr("cy", "6").attr("r", "3").attr("opacity", "0.4"),
+      h.ellipse
+        .attr("cx", "16")
+        .attr("cy", "17")
+        .attr("rx", "5")
+        .attr("ry", "3")
+        .attr("opacity", "0.4"),
+    )
 
 export interface OverviewClaimConfig<Msg, R = never> {
   readonly label: string
@@ -87,10 +110,10 @@ export const overviewClaim = <Msg, R = never>(
       h.div.pipe(css(topMetaRowStyle)).children(
         appText(h, {
           element: "span",
-          appearance: "caption",
+          appearance: "regular",
           weight: "semibold",
-          isMuted: true,
-          children: [config.label.toUpperCase()],
+          styles: [Style.make({ color: tones.neutral.ramp[800] })],
+          children: [config.label],
         }),
         h.div.pipe(css(badgesRowStyle)).children(
           config.hasMultiplePerspectives === true
@@ -104,6 +127,7 @@ export const overviewClaim = <Msg, R = never>(
               )
             : undefined,
           h.span.pipe(css(countPillStyle)).children(
+            usersIcon(h),
             appText(h, {
               element: "span",
               appearance: "caption",

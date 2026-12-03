@@ -1,5 +1,11 @@
 import { defineConfig, loadEnv } from "vite"
 
+// Pleat still imports the retired @effect/ui packages; point them at effect/ui until it retargets.
+export const pleatEffectUiAliases = [
+  { find: /^@effect\/ui-kit$/, replacement: "effect/ui/kit" },
+  { find: /^@effect\/ui(\/.*)?$/, replacement: "effect/ui$1" },
+]
+
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, import.meta.dirname, ["WEB_PORT", "API_PORT"])
   const apiOrigin = `http://127.0.0.1:${environment["API_PORT"] ?? 4300}`
@@ -39,6 +45,7 @@ export default defineConfig(({ mode }) => {
       conditions: ["@pleat/source"],
       alias: [
         ...extraAliases,
+        ...pleatEffectUiAliases,
         {
           find: /^@gororobas\/domain(\/.*)?$/,
           replacement: new URL("../../packages/domain/src", import.meta.url).pathname + "$1",
@@ -51,7 +58,7 @@ export default defineConfig(({ mode }) => {
     },
     optimizeDeps: {
       entries: ["src/main.ts"],
-      exclude: ["loro-crdt"],
+      exclude: ["loro-crdt", "jazz-tools", "jazz-wasm"],
     },
     build: {
       target: "es2022",

@@ -1,5 +1,3 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import {
   AgroforestryStratum,
   type ClaimAdded,
@@ -27,6 +25,8 @@ import { plainTextToTiptapDocument } from "@gororobas/domain/rich-text/plain-tex
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray, HashMap, Option, Record, Result, Schema } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { formatTraitLabel } from "../lenses/labels.js"
 import {

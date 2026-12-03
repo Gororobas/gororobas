@@ -15,17 +15,14 @@ allowBuilds:
   protobufjs: false
 
 catalog:
-  "@effect/ai-openai-compat": ^4.1.7
-  # Pinned: newer releases require a newer `effect` peer than the one installed.
-  "@effect/atom-react": 4.1.7
-  "@effect/opentelemetry": ^4.1.7
-  "@effect/platform-browser": ^4.1.7
-  "@effect/platform-node": ^4.1.7
-  "@effect/sql-sqlite-node": ^4.1.7
-  "@effect/ui": https://pkg.pr.new/Effect-TS/ui/@effect/ui@9a74c827
-  "@effect/ui-devtools": https://pkg.pr.new/Effect-TS/ui/@effect/ui-devtools@9a74c827
-  "@effect/ui-kit": https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@9a74c827
-  "@effect/vitest": ^4.1.7
+  "@effect/ai-openai-compat": ^4.2.0
+  "@effect/atom-react": 4.2.0
+  "@effect/opentelemetry": ^4.2.0
+  "@effect/platform-browser": ^4.2.0
+  "@effect/platform-node": ^4.2.0
+  "@effect/sql-sqlite-node": ^4.2.0
+  "@effect/ui-devtools": ^4.2.0
+  "@effect/vitest": ^4.2.0
   "@lingui/cli": 6.12.0
   "@lingui/core": 6.12.0
   "@lingui/format-po": 6.12.0
@@ -38,9 +35,8 @@ catalog:
   "@types/node": ^26.6.5
   "@yielded/auth": "0.1.0-beta.47"
   "@yielded/auth-persistence": "0.1.0-beta.47"
-  effect: ^4.1.7
+  effect: ^4.2.0
   effect-units: ^1.0.1
-  foldkit: 0.170.0-canary.54f8bcd443b4
   glob: ^13.0.6
   jazz-tools: 2.0.0-beta.7
   loro-crdt: ^1.16.4
@@ -53,14 +49,14 @@ catalog:
   vite-plus: 1.1.0
 
 minimumReleaseAgeExclude:
-  - effect@4.1.7
-  - "@effect/platform-node@4.1.7"
-  - "@effect/platform-browser@4.1.7"
-  - "@effect/opentelemetry@4.1.7"
-  - "@effect/vitest@4.1.7"
-  - "@effect/ai-openai-compat@4.1.7"
-  - "@effect/sql-sqlite-node@4.1.7"
-  - "@effect/atom-react@4.1.7"
+  - effect@4.2.0
+  - "@effect/platform-node@4.2.0"
+  - "@effect/platform-browser@4.2.0"
+  - "@effect/opentelemetry@4.2.0"
+  - "@effect/vitest@4.2.0"
+  - "@effect/ai-openai-compat@4.2.0"
+  - "@effect/sql-sqlite-node@4.2.0"
+  - "@effect/atom-react@4.2.0"
   - jazz-tools@2.0.0-beta.7
   - jazz-wasm@2.0.0-beta.7
   - jazz-napi@2.0.0-beta.7
@@ -95,6 +91,8 @@ minimumReleaseAgeExclude:
   - "@garden-co/jazz-napi-win32-x64-msvc@2.0.0-beta.7"
   - ai@7.0.187
   - eslint-plugin-ai-guard@1.4.8
+  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/ui-devtools@4.2.0"
 
 nodeLinker: hoisted
 
@@ -102,9 +100,20 @@ overrides:
   # Pleat is a workspace package that pins its own dev versions; one copy of each runtime must serve the whole app.
   effect: "catalog:"
   "@effect/platform-browser": "catalog:"
-  foldkit: "catalog:"
   # Hoisted effect-oxlint and its plugins must share the same Schema runtime.
   "@mpsuesser/oxlint-plugin-effect>effect": "catalog:"
+
+# Pleat still peer-depends on the retired @effect/ui package; its imports are aliased to effect/ui in the app's vite and tsconfig.
+# Drop this once Pleat retargets effect/ui.
+packageExtensions:
+  "@pleat/ui":
+    peerDependenciesMeta:
+      "@effect/ui":
+        optional: true
+  "@pleat/core":
+    peerDependenciesMeta:
+      "@effect/ui":
+        optional: true
 
 patchedDependencies:
   "@yielded/auth-persistence@0.1.0-beta.47": patches/@yielded__auth-persistence@0.1.0-beta.47.patch

@@ -1,8 +1,8 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import type { ExternalProvider } from "@gororobas/claims-domain"
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { appText } from "./app-text.js"
 import { borderWidth, radius, space, tones } from "./theme/index.js"
