@@ -4,7 +4,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/ht
 import { ArticleRegistryEntry, AuthSessionSummary, ProfileRecord } from "./articles.js"
 import { ClaimAdded, CreateClaimInput } from "./claims.js"
 import { ExternalDataObserved } from "./external-data.js"
-import { MediaAssetId, ProfileId, WikiArticleId } from "./ids.js"
+import { MediaAssetId, ProfileId, WikiEntityId } from "./ids.js"
 import { ArticleKind, NonEmptyTrimmedString } from "./primitives.js"
 import { ArticlePathTarget, ExternalIdsProjection } from "./projections/server-lenses.js"
 
@@ -80,7 +80,7 @@ export const CreateArticleResponse = Schema.Struct({
 export type CreateArticleResponse = typeof CreateArticleResponse.Type
 
 export const ExternalDataFetchTriggerResponse = Schema.Struct({
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   externalIds: ExternalIdsProjection,
   observations: Schema.Array(ExternalDataObserved),
 })
@@ -88,7 +88,7 @@ export const ExternalDataFetchTriggerResponse = Schema.Struct({
 export type ExternalDataFetchTriggerResponse = typeof ExternalDataFetchTriggerResponse.Type
 
 export const SlowPropertyTelemetryInput = Schema.Struct({
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   lensId: NonEmptyTrimmedString,
   propertyId: NonEmptyTrimmedString,
   elapsedMs: Schema.Finite,
@@ -168,7 +168,7 @@ export class DiscoveryApiGroup extends HttpApiGroup.make("discovery")
   )
   .add(
     HttpApiEndpoint.get("getArticleExternalData", "/api/articles/:articleId/external-data", {
-      params: Schema.Struct({ articleId: WikiArticleId }),
+      params: Schema.Struct({ articleId: WikiEntityId }),
       success: ExternalDataFetchTriggerResponse,
       error: [ClaimsArticleNotFoundError],
     }),
@@ -178,7 +178,7 @@ export class DiscoveryApiGroup extends HttpApiGroup.make("discovery")
       "triggerExternalDataFetch",
       "/api/articles/:articleId/external-data/fetch",
       {
-        params: Schema.Struct({ articleId: WikiArticleId }),
+        params: Schema.Struct({ articleId: WikiEntityId }),
         success: ExternalDataFetchTriggerResponse,
         error: [ClaimsArticleNotFoundError, ClaimsExternalFetchError],
       },

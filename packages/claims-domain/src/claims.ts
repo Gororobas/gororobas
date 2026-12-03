@@ -6,7 +6,7 @@ import {
   MediaAssetId,
   ProfileId,
   SyntropediaPlantId,
-  WikiArticleId,
+  WikiEntityId,
   WikidataId,
 } from "./ids.js"
 import {
@@ -32,7 +32,7 @@ import {
 } from "./primitives.js"
 
 export const ClaimContext = Schema.TaggedUnion({
-  PLACE_ARTICLE: { placeArticleId: WikiArticleId },
+  PLACE_ARTICLE: { placeArticleId: WikiEntityId },
   TEXT: { text: NonEmptyTrimmedString },
 })
 
@@ -161,14 +161,14 @@ export const ClaimData = Schema.TaggedUnion({
     range: NonNegativeIntRange,
   },
   COMPANION_PLANT: {
-    companionArticleId: WikiArticleId,
+    companionArticleId: WikiEntityId,
   },
   PHOTO: {
     mediaAssetId: MediaAssetId,
     orderIndex: IntNonNegative,
   },
   CULTIVAR_OF: {
-    parentArticleId: WikiArticleId,
+    parentArticleId: WikiEntityId,
   },
   WIKIDATA_ID: {
     wikidataId: WikidataId,
@@ -216,7 +216,7 @@ export type ClaimType = typeof ClaimType.Type
 
 export const ClaimAdded = Schema.TaggedStruct("ClaimAdded", {
   claimId: ClaimId,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   claimType: ClaimType,
   authorProfileId: Schema.OptionFromNullOr(ProfileId),
   claimedAt: UtcTimestamp,
@@ -228,7 +228,7 @@ export const ClaimAdded = Schema.TaggedStruct("ClaimAdded", {
 export type ClaimAdded = typeof ClaimAdded.Type
 
 export const CreateClaimInput = Schema.Struct({
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   context: Schema.OptionFromNullOr(ClaimContext),
   note: Schema.OptionFromNullOr(NonEmptyTrimmedString),
   data: ClaimData,

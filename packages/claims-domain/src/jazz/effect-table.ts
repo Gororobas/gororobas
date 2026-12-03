@@ -20,7 +20,7 @@ import {
   ExternalObservationId,
   ExternalProvider,
   ProfileId,
-  WikiArticleId,
+  WikiEntityId,
 } from "../ids.js"
 import { NonEmptyTrimmedString, UtcTimestamp } from "../primitives.js"
 import {
@@ -123,7 +123,7 @@ export const encodeProfileInsert = Effect.fn("JazzEffectTable.encodeProfileInser
 
 const ClaimEventBoundary = Schema.Struct({
   claimId: ClaimId,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   claimType: ClaimType,
   authorProfileId: Schema.OptionFromNullOr(ProfileId),
   claimedAt: UtcTimestamp,
@@ -134,7 +134,7 @@ const ClaimEventBoundary = Schema.Struct({
 
 const ExternalObservationBoundary = Schema.Struct({
   observationId: ExternalObservationId,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   provider: ExternalProvider,
   entityObservedId: EntityObservedId,
   observedAt: UtcTimestamp,
@@ -364,7 +364,7 @@ export const streamProfiles = (
 
 export const queryArticleClaims = Effect.fn("JazzEffectTable.queryArticleClaims")(function* (
   jazz: JazzDb,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
 ) {
   const rows = yield* jazz.all(app.claimEvents.where({ articleId }).orderBy("$createdAt", "asc"))
 
@@ -375,7 +375,7 @@ export const queryArticleClaims = Effect.fn("JazzEffectTable.queryArticleClaims"
 
 export const streamArticleClaims = (
   jazz: JazzDb,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
 ): Stream.Stream<ReadonlyArray<ClaimAdded>, JazzError | Schema.SchemaError> =>
   jazz.stream(app.claimEvents.where({ articleId }).orderBy("$createdAt", "asc")).pipe(
     Stream.mapEffect((rows) =>
@@ -406,7 +406,7 @@ export const streamAllClaims = (
 
 export const queryLatestArticleObservations = Effect.fn(
   "JazzEffectTable.queryLatestArticleObservations",
-)(function* (jazz: JazzDb, articleId: WikiArticleId) {
+)(function* (jazz: JazzDb, articleId: WikiEntityId) {
   const rows = yield* jazz.all(
     app.externalDataObservations
       .select("*", "$createdAt")
@@ -419,7 +419,7 @@ export const queryLatestArticleObservations = Effect.fn(
 
 export const streamLatestArticleObservations = (
   jazz: JazzDb,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
 ): Stream.Stream<ReadonlyArray<ExternalDataObserved>, JazzError | Schema.SchemaError> =>
   jazz
     .stream(

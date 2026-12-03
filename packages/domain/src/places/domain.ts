@@ -1,7 +1,7 @@
 /**
  * Gazetteer places: the administrative places people pick when sharing where they are.
  * They come from Who's On First and live in their own read-only database; the first time one is
- * referenced, it becomes a PLACE wiki article.
+ * referenced, it becomes a PLACE wiki entity.
  */
 import { Schema } from "effect"
 

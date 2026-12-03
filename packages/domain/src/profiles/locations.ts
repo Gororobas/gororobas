@@ -2,7 +2,7 @@
  * A profile's location timeline: where its owner grows, has lived or is passing through, each
  * entry shared only as widely as they choose.
  *
- * Entries never hold coordinates. A known place is a PLACE wiki article for a municipality, state
+ * Entries never hold coordinates. A known place is a PLACE wiki entity for a municipality, state
  * or country, and the only detail finer than that is the elevation a device reported.
  */
 import { Array as EffectArray, Option, Schema, SchemaTransformation } from "effect"
@@ -10,7 +10,7 @@ import * as Length from "effect-units/Length"
 
 import { InformationVisibility } from "../common/enums.js"
 import { WhosOnFirstId } from "../common/external-identifiers.js"
-import { ProfileId, ProfileLocationId, WikiArticleId } from "../common/ids.js"
+import { ProfileId, ProfileLocationId, WikiEntityId } from "../common/ids.js"
 import {
   Handle,
   NonEmptyTrimmedString,
@@ -61,7 +61,7 @@ export const ProfileLocationPlace = Schema.TaggedUnion({
   /** A phrase instead of a place: "Online", "Viajando por aí", "Algún rincón de Argentina". */
   FreeText: { text: ProfileLocationText },
   KnownPlace: {
-    placeId: WikiArticleId,
+    placeId: WikiEntityId,
     /** The owner's own words for where they are: "entre Villa de Leyva y Sáchica". */
     label: OptionalColumn(ProfileLocationText),
     elevation: OptionalColumn(ElevationInMeters),
@@ -129,7 +129,7 @@ export const ProfileLocationData = Schema.Struct({
   place: Schema.TaggedUnion({
     FreeText: { text: ProfileLocationText },
     KnownPlace: {
-      placeId: WikiArticleId,
+      placeId: WikiEntityId,
       placeName: Schema.String,
       placeHandle: Handle,
       /** With its outline. Null for places that aren't in the gazetteer. */

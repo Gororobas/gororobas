@@ -7,7 +7,7 @@ import {
   ProfileId,
   PublicationId,
   TiptapNodeId,
-  WikiArticleId,
+  WikiEntityId,
 } from "../common/ids.js"
 import { ExternalEmbed } from "./external-embed.js"
 
@@ -26,7 +26,7 @@ const NodeIdAttribute = { nodeId: Schema.optional(Schema.NullOr(TiptapNodeId)) }
 const NodeIdAttributes = Schema.StructWithRest(Schema.Struct(NodeIdAttribute), [JsonAttributes])
 
 export const EntityReferenceTarget = Schema.Union([
-  Schema.Struct({ referenceType: Schema.Literal("WIKI_ARTICLE"), referenceId: WikiArticleId }),
+  Schema.Struct({ referenceType: Schema.Literal("WIKI_ENTITY"), referenceId: WikiEntityId }),
   Schema.Struct({ referenceType: Schema.Literal("PROFILE"), referenceId: ProfileId }),
   Schema.Struct({ referenceType: Schema.Literal("PUBLICATION"), referenceId: PublicationId }),
 ])

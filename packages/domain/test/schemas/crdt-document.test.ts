@@ -13,8 +13,6 @@ import { PublicationSourceData } from "../../src/publications/domain.js"
 import { PublicationCrdt } from "../../src/publications/publication-crdt.js"
 import { TiptapDocument } from "../../src/rich-text/domain.js"
 import { assertPropertyEffect } from "../../src/testing.js"
-import { WikiPlantArticle } from "../../src/wiki/kinds/plant.js"
-import { WikiArticleCrdt } from "../../src/wiki/wiki-article-crdt.js"
 
 const content = (text: string): TiptapDocument =>
   TiptapDocument.make({
@@ -41,14 +39,6 @@ const publication = Schema.decodeSync(PublicationSourceData)({
   sourceContent: original.content,
   sourceLanguage: ContentLanguage.make("pt"),
   translations: { pt: "original" },
-})
-
-const wiki = Schema.decodeSync(WikiPlantArticle.EditableArticle)({
-  kind: "PLANT",
-  attributes: {},
-  translations: {
-    pt: { content: content("Original"), commonNames: [{ id: "commonname01", name: "Plant" }] },
-  },
 })
 
 const commit = HumanCommit.make({ personId: PersonId.make("019a0dce-1fc0-7abc-8abc-123456789abc") })
@@ -127,22 +117,6 @@ describe("Shared CRDT document boundary", () => {
         metadataRoot: "metadata",
         apply: (crdtUpdate) =>
           PublicationCrdt.applyUpdate({ commit, crdtUpdate, snapshot: created.crdtSnapshot }).pipe(
-            Effect.asVoid,
-          ),
-      })
-    }),
-  )
-
-  it.effect("rejects unknown wiki keys when parsing revisions", () =>
-    Effect.gen(function* () {
-      const created = yield* WikiArticleCrdt.create(wiki)
-
-      yield* rejectUnknownKeys({
-        snapshot: created.crdtSnapshot,
-        languageRoot: "translations",
-        metadataRoot: "attributes",
-        apply: (crdtUpdate) =>
-          WikiArticleCrdt.parseUpdate({ crdtUpdate, snapshot: created.crdtSnapshot }).pipe(
             Effect.asVoid,
           ),
       })

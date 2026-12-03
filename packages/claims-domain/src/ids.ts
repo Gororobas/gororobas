@@ -3,12 +3,12 @@ import {
   MediaAssetId,
   ProfileId,
   SyntropediaPlantId,
-  WikiArticleId,
+  WikiEntityId,
   WikidataId,
 } from "@gororobas/domain"
 import { Schema } from "effect"
 
-export { GbifTaxonId, MediaAssetId, ProfileId, SyntropediaPlantId, WikiArticleId, WikidataId }
+export { GbifTaxonId, MediaAssetId, ProfileId, SyntropediaPlantId, WikiEntityId, WikidataId }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -40,6 +40,6 @@ export const formatEntityObservedId = ({
   articleId,
   provider,
 }: {
-  readonly articleId: WikiArticleId
+  readonly articleId: WikiEntityId
   readonly provider: ExternalProvider
 }): EntityObservedId => Schema.decodeSync(EntityObservedId)(`${articleId}:${provider}`)

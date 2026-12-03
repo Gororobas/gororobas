@@ -1,10 +1,10 @@
 import { Schema } from "effect"
 
-import { MediaAssetId, ProfileId, WikiArticleId } from "./ids.js"
+import { MediaAssetId, ProfileId, WikiEntityId } from "./ids.js"
 import { ArticleKind, NonEmptyTrimmedString, UtcTimestamp } from "./primitives.js"
 
 export const ArticleRegistryEntry = Schema.Struct({
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   kind: ArticleKind,
   legacyHandle: Schema.OptionFromNullOr(NonEmptyTrimmedString),
   createdAt: UtcTimestamp,

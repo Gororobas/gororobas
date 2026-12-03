@@ -2,14 +2,6 @@
 export * from "./apis.js"
 
 // Domain entities
-export * from "./links/domain.js"
-export * from "./links/entity-reference-links.js"
-export * from "./links/alias-index.js"
-export * from "./links/link-inference-model.js"
-export * from "./links/link-inference-sources.js"
-export * from "./links/quote-alignment.js"
-export * from "./links/source-text.js"
-export * from "./links/words.js"
 export * from "./publication-comments/domain.js"
 export * from "./crdts/domain.js"
 export * from "./crdts/errors.js"
@@ -27,14 +19,11 @@ export * from "./wiki/domain.js"
 // Errors
 export * from "./publication-comments/errors.js"
 export * from "./media-assets/errors.js"
-export * from "./moderation/domain.js"
 export * from "./organizations/errors.js"
 export * from "./people/errors.js"
 export * from "./places/errors.js"
 export * from "./profiles/errors.js"
 export * from "./publications/errors.js"
-export * from "./wiki/errors.js"
-export * from "./wiki/external-data/error.js"
 
 // Authentication
 export * from "./authentication/auth-contract.js"
@@ -78,7 +67,3 @@ export * from "./common/content-language.js"
 export * from "./common/language-fallback.js"
 export * from "./content-visibility/domain.js"
 export * from "./common/source-content.js"
-export * from "./wiki/wiki-article-common-name.js"
-export * from "./wiki/wiki-article-crdt.js"
-
-export { initializeWikiArticleCommonNames } from "./wiki/wiki-article-common-name.crdt.js"

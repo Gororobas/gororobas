@@ -10,7 +10,6 @@ import {
   TimestampedStruct,
   UrlAsString,
 } from "../common/primitives.js"
-import { ExternalDataProvider } from "../wiki/external-data/common.js"
 import { MediaAssetDescriptions } from "./attachments.js"
 
 // JSON stores milliseconds; reject durations that cannot round-trip through that representation.
@@ -93,20 +92,6 @@ export const MediaAssetRow = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("format"))
 
 export type MediaAssetRow = typeof MediaAssetRow.Type
-
-/**
- * Where media imported from a provider was downloaded from. Each file is imported once, so
- * refreshes reuse the asset, and moderation decisions about it stick.
- */
-export const MediaAssetImport = Schema.Struct({
-  mediaAssetId: MediaAssetId,
-  provider: ExternalDataProvider,
-  mediaUrl: UrlAsString,
-  /** The provider's page for the media, such as a GBIF occurrence. */
-  sourceUrl: UrlAsString,
-})
-
-export type MediaAssetImport = typeof MediaAssetImport.Type
 
 export const MediaAssetCredit = Schema.Struct({
   creditLine: Schema.NullOr(Schema.String),

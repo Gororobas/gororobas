@@ -16,9 +16,6 @@ import {
 import { PublicationCrdt } from "../../src/publications/publication-crdt.js"
 import { TiptapDocument } from "../../src/rich-text/domain.js"
 import { assertPropertyEffect } from "../../src/testing.js"
-import { WikiPlantArticle } from "../../src/wiki/kinds/plant.js"
-import { WikiArticleCrdt } from "../../src/wiki/wiki-article-crdt.js"
-import { WikiArticleKind } from "../../src/wiki/wiki-article.js"
 
 const commit = HumanCommit.make({ personId: PersonId.make("019a0dce-1fc0-7abc-8abc-123456789abc") })
 
@@ -105,59 +102,6 @@ describe("Publication transitions", () => {
           expect(evolved.data.metadata.startDate).toEqual(after.startDate)
           return true
         }),
-    }),
-  )
-})
-
-describe("Wiki article transitions", () => {
-  const plant = Schema.decodeSync(WikiPlantArticle.EditableArticle)({
-    kind: "PLANT",
-    attributes: {},
-    translations: { pt: { commonNames: [{ id: "commonname01", name: "Milho" }] } },
-  })
-
-  it.effect("rejects every otherwise valid change of kind", () =>
-    Effect.gen(function* () {
-      const created = yield* WikiArticleCrdt.create(plant)
-
-      const rejected = yield* Effect.forEach(
-        WikiArticleKind.literals.filter((kind) => kind !== "PLANT"),
-        Effect.fn(function* (kind) {
-          const document = snapshotToLoroDoc(created.crdtSnapshot)
-          const version = document.version()
-          document.getMap("kind").set("value", kind)
-          document.commit()
-
-          // Kinds whose attributes the plant's don't satisfy already fail schema validation.
-          const isValidOnItsOwn = yield* WikiArticleCrdt.read(document).pipe(
-            Effect.as(true),
-            Effect.orElseSucceed(() => false),
-          )
-          if (!isValidOnItsOwn) return false
-
-          const crdtUpdate = LoroDocUpdate.make(document.export({ from: version, mode: "update" }))
-
-          expect(
-            yield* WikiArticleCrdt.parseUpdate({ crdtUpdate, snapshot: created.crdtSnapshot }).pipe(
-              Effect.flip,
-            ),
-          ).toMatchObject(invariantViolation)
-
-          expect(
-            yield* WikiArticleCrdt.applyUpdate({
-              commit,
-              crdtUpdate,
-              snapshot: created.crdtSnapshot,
-            }).pipe(Effect.flip),
-          ).toMatchObject(invariantViolation)
-
-          return true
-        }),
-        { concurrency: 1 },
-      )
-
-      // Guards against a vacuous pass if every kind's attributes diverge from the plant's.
-      expect(rejected.filter(Boolean).length).toBeGreaterThan(0)
     }),
   )
 })

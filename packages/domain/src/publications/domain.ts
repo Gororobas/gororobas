@@ -18,7 +18,6 @@ import {
   PublicationRevisionId,
   PublicationId,
   ProfileId,
-  WikiArticleId,
 } from "../common/ids.js"
 import {
   Handle,
@@ -29,11 +28,9 @@ import {
 } from "../common/primitives.js"
 import { SourceContent, SourceContentFields, TranslatedContent } from "../common/source-content.js"
 import { CrdtCommit, LoroDocFrontier, LoroDocSnapshot, LoroDocUpdate } from "../crdts/domain.js"
-import { LinkInferenceRun, makeLink, makeLinkRow } from "../links/domain.js"
 import { MediaAssetRow } from "../media-assets/domain.js"
 import { HiddenProfile, ProfileCardData } from "../profiles/domain.js"
 import { TiptapDocument } from "../rich-text/domain.js"
-import { WikiArticleQueriedCardData } from "../wiki/wiki-article.js"
 
 /**
  * Kept on `publication_sources`, outside the CRDT: ownership, routing and access control can't
@@ -101,11 +98,6 @@ export type EventSourceData = typeof EventSourceData.Type
 export const PublicationSourceData = Schema.Union([PostSourceData, EventSourceData])
 export type PublicationSourceData = typeof PublicationSourceData.Type
 
-export const PublicationWikiArticleLink = makeLink({ wikiArticleId: WikiArticleId }).pipe(
-  Schema.toTaggedUnion("source"),
-)
-export type PublicationWikiArticleLink = typeof PublicationWikiArticleLink.Type
-
 const PublicationPageDataCommonFields = {
   ...CorePublicationMetadata.fields,
   content: Schema.NullOr(Schema.fromJsonString(TiptapDocument)),
@@ -114,7 +106,6 @@ const PublicationPageDataCommonFields = {
   language: Schema.NullOr(ContentLanguage),
   originalLanguage: Schema.NullOr(ContentLanguage),
   updatedAt: TimestampColumn,
-  wikiArticles: Schema.fromJsonString(Schema.Array(PublicationWikiArticleLink)),
 }
 
 const PublicationPagePostData = Schema.Struct({
@@ -136,8 +127,6 @@ export const ApiPublicationSearchParams = Schema.Struct({
   ownerProfileId: Schema.optional(ProfileId),
   kind: Schema.optional(PublicationKind),
   visibility: Schema.optional(PublicationVisibility),
-  /** Only publications linked to this wiki article, through any link source. */
-  wikiArticleId: Schema.optional(WikiArticleId),
   /** Preferred language for each card's content. */
   language: Schema.optional(SupportedLanguage),
   ...PaginationOptions.fields,
@@ -162,8 +151,6 @@ export const ApiPublicationCardData = Schema.Struct({
   language: ContentLanguage,
   originalLanguage: ContentLanguage,
   mediaAssets: Schema.Array(MediaAssetRow),
-  /** CONCEPT articles the publication is about, shown as its themes. */
-  concepts: Schema.Array(WikiArticleQueriedCardData),
 })
 
 export type ApiPublicationCardData = typeof ApiPublicationCardData.Type
@@ -295,7 +282,6 @@ export type PublicationHistoryEntry = typeof PublicationHistoryEntry.Type
 export const PublicationSourceRow = Schema.Struct({
   ...TimestampedStruct.fields,
   ...CorePublicationMetadata.fields,
-  linkInference: Schema.NullOr(Schema.fromJsonString(LinkInferenceRun)),
   id: PublicationId,
   crdtSnapshot: LoroDocSnapshot,
   moderationStatus: ModerationStatus,
@@ -358,10 +344,3 @@ export const PublicationTranslationRow = Schema.Struct({
 })
 
 export type PublicationTranslationRow = typeof PublicationTranslationRow.Type
-
-export const PublicationWikiArticleRow = makeLinkRow({
-  publicationId: PublicationId,
-  wikiArticleId: WikiArticleId,
-}).pipe(Schema.toTaggedUnion("source"))
-
-export type PublicationWikiArticleRow = typeof PublicationWikiArticleRow.Type

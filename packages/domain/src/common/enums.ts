@@ -53,7 +53,7 @@ export type OrganizationAccessLevel = typeof OrganizationAccessLevel.Type
 // @TODO review organization types
 /**
  * What kind of collective an organization is. Shared by organization profiles (groups using the
- * app) and NOTEWORTHY_ENTITY wiki articles (groups documented in the wiki), so an article and the
+ * app) and NOTEWORTHY_ENTITY wiki entities (groups documented in the wiki), so an article and the
  * profile its members create classify the group the same way.
  */
 export const OrganizationType = Schema.Literals([
@@ -81,7 +81,7 @@ export type ProfileVisibility = typeof ProfileVisibility.Type
 export const InformationVisibility = Schema.Literals(["PRIVATE", "COMMUNITY", "PUBLIC"])
 export type InformationVisibility = typeof InformationVisibility.Type
 
-/** What a PLACE wiki article is, as people perceive it: a territory, an ecological region, a landscape. */
+/** What a PLACE wiki entity is, as people perceive it: a territory, an ecological region, a landscape. */
 export const PlaceKind = Schema.Literals([
   "COUNTRY",
   "STATE", // States, departments, provinces
@@ -120,8 +120,8 @@ export type BookmarkState = typeof BookmarkState.Type
 export const PublicationKind = Schema.Literals(["POST", "EVENT"])
 export type PublicationKind = typeof PublicationKind.Type
 
-export const WikiArticleStatus = Schema.Literals(["PENDING_APPROVAL", "PUBLISHED", "ARCHIVED"])
-export type WikiArticleStatus = typeof WikiArticleStatus.Type
+export const WikiEntityStatus = Schema.Literals(["PENDING_APPROVAL", "PUBLISHED", "ARCHIVED"])
+export type WikiEntityStatus = typeof WikiEntityStatus.Type
 
 export const AgroforestryStratum = Schema.Literals(["EMERGENT", "HIGH", "MEDIUM", "LOW", "GROUND"])
 export type AgroforestryStratum = typeof AgroforestryStratum.Type
@@ -360,3 +360,19 @@ export const MediaAssetFormat = Schema.Literals(["VIDEO", "AUDIO", "IMAGE"])
 
 export const AudiovisualFormat = Schema.Literals(["FILM", "SERIES"])
 export type AudiovisualFormat = typeof AudiovisualFormat.Type
+
+export const WikiEntityKind = Schema.Literals([
+  "ANIMAL",
+  "BOOK",
+  "CONCEPT",
+  "FILM",
+  "NOTEWORTHY_ENTITY",
+  "PLACE",
+  "PLANT",
+  "PLANT_CULTIVAR",
+  "RESOURCE",
+  "TOOL",
+  "UNCATEGORIZED",
+])
+
+export type WikiEntityKind = typeof WikiEntityKind.Type

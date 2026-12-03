@@ -165,7 +165,6 @@ describe("Policies", () => {
                   visibility: "PUBLIC",
                 }),
               ),
-              Policies.wiki.canCreate,
               Policies.publicationComments.canCreate,
               Policies.organizations.canCreate,
               Policies.media.canCreate,
@@ -187,11 +186,7 @@ describe("Policies", () => {
         arbitrary: accountSessionArbitrary,
         predicate: (session) =>
           Effect.gen(function* () {
-            const policies = [
-              Policies.wiki.canCreate,
-              Policies.publicationComments.canCreate,
-              Policies.media.canCreate,
-            ]
+            const policies = [Policies.publicationComments.canCreate, Policies.media.canCreate]
 
             const results = yield* Effect.forEach(
               policies,
@@ -209,11 +204,8 @@ describe("Policies", () => {
   })
 
   describe("monotonicity", () => {
-    assertMonotonic(Policies.wiki.canCreate, "wiki-article:create")
-    assertMonotonic(Policies.wiki.canRevise, "wiki-article:revise")
     assertMonotonic(Policies.organizations.canCreate, "organizations:canCreate")
     assertMonotonic(Policies.publicationComments.canCreate, "publicationComments:canCreate")
-    assertMonotonic(Policies.wiki.canBookmark, "bookmarks:create")
     assertMonotonic(Policies.media.canCreate, "media:canCreate")
   })
 
@@ -265,18 +257,6 @@ describe("Policies", () => {
               session,
             )
             return !canDelete || canView
-          }),
-      }),
-    )
-
-    it.effect("canCreate implies canRevise for wiki articles", () =>
-      assertPropertyEffect({
-        arbitrary: accountSessionArbitrary,
-        predicate: (session) =>
-          Effect.gen(function* () {
-            const canCreate = yield* runPolicySuccess(Policies.wiki.canCreate, session)
-            const canRevise = yield* runPolicySuccess(Policies.wiki.canRevise, session)
-            return !canCreate || canRevise
           }),
       }),
     )
@@ -891,95 +871,6 @@ describe("Policies", () => {
     )
   })
 
-  describe("wiki articles", () => {
-    it.effect("trusted users can create wiki articles", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isTrustedOrHigher,
-        predicate: (session) => runPolicySuccess(Policies.wiki.canCreate, session),
-      }),
-    )
-
-    it.effect("trusted users can revise wiki articles", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isTrustedOrHigher,
-        predicate: (session) => runPolicySuccess(Policies.wiki.canRevise, session),
-      }),
-    )
-
-    it.effect("newcomers cannot create wiki articles", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isNewcomer,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canCreate, session), (allowed) => !allowed),
-      }),
-    )
-
-    it.effect("blocked users cannot create wiki articles", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isBlocked,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canCreate, session), (allowed) => !allowed),
-      }),
-    )
-
-    it.effect("blocked users cannot revise wiki articles", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isBlocked,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canRevise, session), (allowed) => !allowed),
-      }),
-    )
-
-    it.effect("visitors cannot create wiki articles", () =>
-      assertPropertyEffect({
-        arbitrary: visitorSessionArbitrary,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canCreate, session), (allowed) => !allowed),
-      }),
-    )
-  })
-
-  describe("bookmarks", () => {
-    it.effect("trusted users can create bookmarks", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isTrustedOrHigher,
-        predicate: (session) => runPolicySuccess(Policies.wiki.canBookmark, session),
-      }),
-    )
-
-    it.effect("visitors cannot create bookmarks", () =>
-      assertPropertyEffect({
-        arbitrary: visitorSessionArbitrary,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canBookmark, session), (allowed) => !allowed),
-      }),
-    )
-
-    it.effect("newcomers cannot create bookmarks", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isNewcomer,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canBookmark, session), (allowed) => !allowed),
-      }),
-    )
-
-    it.effect("blocked users cannot create bookmarks", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isBlocked,
-        predicate: (session) =>
-          Effect.map(runPolicySuccess(Policies.wiki.canBookmark, session), (allowed) => !allowed),
-      }),
-    )
-  })
-
   describe("publicationComments", () => {
     it.effect("trusted users can create publication comments", () =>
       propertyWithPrecondition({
@@ -1107,24 +998,6 @@ describe("Policies", () => {
         predicate: (session) =>
           Effect.map(runPolicySuccess(Policies.media.canCreate, session), (allowed) => !allowed),
       }),
-    )
-  })
-
-  describe("moderation", () => {
-    it.effect(
-      "only moderators and admins can censor or reapprove publications, comments and media",
-      () =>
-        assertPropertyEffect({
-          arbitrary: accountSessionArbitrary,
-          predicate: (session) =>
-            Effect.gen(function* () {
-              const canModerate = yield* runPolicySuccess(
-                Policies.moderation.canModerateContent,
-                session,
-              )
-              return canModerate === isModeratorOrAdmin(session)
-            }),
-        }),
     )
   })
 

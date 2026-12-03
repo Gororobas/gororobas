@@ -20,7 +20,7 @@ import {
   SyntropediaPlantId,
   TiptapDocument,
   UrlAsString,
-  WikiArticleId,
+  WikiEntityId,
   WikidataId,
   computeIncrementalArticleTextUpdate,
   decodeClaimAdded,
@@ -161,7 +161,7 @@ describe("claims-domain schemas and projections", () => {
 
   it.effect("round-trips ClaimAdded and ExternalDataObserved through Jazz row codecs", () =>
     Effect.gen(function* () {
-      const articleId = yield* Schema.decodeEffect(WikiArticleId)(nextUuid())
+      const articleId = yield* Schema.decodeEffect(WikiEntityId)(nextUuid())
       const profileId = yield* Schema.decodeEffect(ProfileId)(nextUuid())
       const claimId = yield* Schema.decodeEffect(ClaimId)(nextUuid())
 
@@ -244,7 +244,7 @@ describe("claims-domain schemas and projections", () => {
   )
 
   it("reconstructs incremental ARTICLE_TEXT Loro updates in chronological order", () => {
-    const articleId = Schema.decodeSync(WikiArticleId)(nextUuid())
+    const articleId = Schema.decodeSync(WikiEntityId)(nextUuid())
     const userA = Schema.decodeSync(ProfileId)(nextUuid())
     const userB = Schema.decodeSync(ProfileId)(nextUuid())
 
@@ -295,7 +295,7 @@ describe("claims-domain schemas and projections", () => {
   })
 
   it("merges community claims with external data and resolves GBIF ID fallback from Wikidata P846", () => {
-    const articleId = Schema.decodeSync(WikiArticleId)(nextUuid())
+    const articleId = Schema.decodeSync(WikiEntityId)(nextUuid())
     const profileId = Schema.decodeSync(ProfileId)(nextUuid())
     const wikidataId = Schema.decodeSync(WikidataId)("Q171076")
     const gbifFallbackId = Schema.decodeSync(GbifTaxonId)("2947261")

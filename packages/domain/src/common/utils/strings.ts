@@ -1,7 +1,5 @@
 import { String as EffectString, Predicate } from "effect"
 
-import { words } from "../../links/words.js"
-
 /**
  * Limits a string to a certain length for UI or SEO purposes.
  *
@@ -41,6 +39,10 @@ export function capitalize(str: string, allWords = true): string {
  * Full-text search indexes these columns: the database doesn't fold accents itself.
  */
 export const toSearchableText = (text: string): string =>
-  words(text)
-    .map((word) => word.value)
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
     .join(" ")

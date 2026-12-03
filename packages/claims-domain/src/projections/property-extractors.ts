@@ -31,7 +31,7 @@ import {
   ExternalObservationId,
   ExternalProvider,
   ProfileId,
-  WikiArticleId,
+  WikiEntityId,
 } from "../ids.js"
 import {
   NonEmptyTrimmedString,
@@ -795,7 +795,7 @@ export const extractDaysToHarvest = (
 
 export const extractCompanionPlantIds = (
   claims: ReadonlyArray<ClaimAdded>,
-): ReadonlyArray<SourcedValue<WikiArticleId>> => {
+): ReadonlyArray<SourcedValue<WikiEntityId>> => {
   const claimEntries = EffectArray.filterMap(claims, (claim) =>
     ClaimData.guards.COMPANION_PLANT(claim.data)
       ? Result.succeed({ claim, value: claim.data.companionArticleId })
@@ -807,7 +807,7 @@ export const extractCompanionPlantIds = (
 
 export const extractCultivarParentIds = (
   claims: ReadonlyArray<ClaimAdded>,
-): ReadonlyArray<SourcedValue<WikiArticleId>> => {
+): ReadonlyArray<SourcedValue<WikiEntityId>> => {
   const claimEntries = EffectArray.filterMap(claims, (claim) =>
     ClaimData.guards.CULTIVAR_OF(claim.data)
       ? Result.succeed({ claim, value: claim.data.parentArticleId })

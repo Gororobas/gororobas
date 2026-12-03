@@ -5,11 +5,6 @@
  * without data loss, ensuring data integrity across the application stack.
  */
 import { describe, it } from "@effect/vitest"
-import {
-  WikiArticleEditableData,
-  WikiArticleEditableTranslation,
-  WikiArticleTranslationProjectionRow,
-} from "@gororobas/domain"
 import { DateTime, Effect, Schema } from "effect"
 import * as Arbitrary from "effect/Arbitrary"
 
@@ -31,12 +26,6 @@ import {
   avoidsJsonParseKeyCorruption,
   deepEquals,
 } from "../../src/testing.js"
-import {
-  WikiArticleSourceRow,
-  WikiArticleHandleProjectionRow,
-  WikiArticleProjectionRow,
-  WikiArticleRevisionRow,
-} from "../../src/wiki/wiki-article.js"
 
 const rowSchemas = [
   { name: "AccountRow", schema: AccountRow },
@@ -49,13 +38,6 @@ const rowSchemas = [
   { name: "PublicationRow", schema: PublicationRow },
   { name: "PublicationTranslationRow", schema: PublicationTranslationRow },
   { name: "AuthenticationSession", schema: AuthenticationSession },
-  { name: "WikiArticleSourceRow", schema: WikiArticleSourceRow },
-  { name: "WikiArticleHandleRow", schema: WikiArticleHandleProjectionRow },
-  { name: "WikiArticleProjectionRow", schema: WikiArticleProjectionRow },
-  { name: "WikiArticleRevisionRow", schema: WikiArticleRevisionRow },
-  { name: "WikiArticleTranslationProjectionRow", schema: WikiArticleTranslationProjectionRow },
-  { name: "WikiArticleEditableTranslation", schema: WikiArticleEditableTranslation },
-  { name: "WikiArticleEditableData", schema: WikiArticleEditableData },
 ] as const
 
 describe("Schema Round-Trip Properties", () => {

@@ -5,7 +5,6 @@ import { UnauthorizedError } from "../authorization/session.js"
 import { ProfileLocationId } from "../common/ids.js"
 import { Handle } from "../common/primitives.js"
 import { GazetteerPlaceNotFoundError } from "../places/errors.js"
-import { WikiArticleWikidataIdTakenError } from "../wiki/errors.js"
 import { ProfilePageData, ProfileSearchParams, ProfileCardData } from "./domain.js"
 import {
   InvalidProfileLocationDatesError,
@@ -13,14 +12,7 @@ import {
   ProfileNotFoundError,
 } from "./errors.js"
 import { ProfileLocationData, ProfileLocationPayload } from "./locations.js"
-import {
-  ProfileBookmark,
-  ProfileBookmarksQuery,
-  ProfileCollectionQuery,
-  ProfilePhotos,
-  ProfilePhotosQuery,
-  ProfileWikiContribution,
-} from "./profile-page.js"
+import { ProfilePhotos, ProfilePhotosQuery } from "./profile-page.js"
 
 const ProfileCollectionParams = Schema.Struct({ handle: Handle })
 
@@ -36,22 +28,6 @@ export class ProfilesApiGroup extends HttpApiGroup.make("profiles")
       success: ProfilePageData,
       error: [ProfileNotFoundError, UnauthorizedError],
       params: Schema.Struct({ handle: Handle }),
-    }),
-  )
-  .add(
-    HttpApiEndpoint.get("listProfileBookmarks", "/profiles/:handle/bookmarks", {
-      success: Schema.Array(ProfileBookmark),
-      error: [ProfileNotFoundError, UnauthorizedError],
-      params: ProfileCollectionParams,
-      query: ProfileBookmarksQuery,
-    }),
-  )
-  .add(
-    HttpApiEndpoint.get("listProfileWikiContributions", "/profiles/:handle/wiki-contributions", {
-      success: Schema.Array(ProfileWikiContribution),
-      error: [ProfileNotFoundError, UnauthorizedError],
-      params: ProfileCollectionParams,
-      query: ProfileCollectionQuery,
     }),
   )
   .add(
@@ -80,12 +56,7 @@ export class ProfilesApiGroup extends HttpApiGroup.make("profiles")
   .add(
     HttpApiEndpoint.post("addMyLocation", "/people/me/locations", {
       success: ProfileLocationData,
-      error: [
-        GazetteerPlaceNotFoundError,
-        InvalidProfileLocationDatesError,
-        UnauthorizedError,
-        WikiArticleWikidataIdTakenError,
-      ],
+      error: [GazetteerPlaceNotFoundError, InvalidProfileLocationDatesError, UnauthorizedError],
       payload: ProfileLocationPayload,
     }),
   )
@@ -94,7 +65,6 @@ export class ProfilesApiGroup extends HttpApiGroup.make("profiles")
       success: ProfileLocationData,
       error: [
         GazetteerPlaceNotFoundError,
-        WikiArticleWikidataIdTakenError,
         InvalidProfileLocationDatesError,
         ProfileLocationNotFoundError,
         UnauthorizedError,

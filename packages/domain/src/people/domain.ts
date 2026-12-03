@@ -115,7 +115,7 @@ const isSameIdSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => {
 const isSameContent = (a: ProfileContent, b: ProfileContent) =>
   isSameIdSet(a.postIds, b.postIds) &&
   isSameIdSet(a.eventIds, b.eventIds) &&
-  isSameIdSet(a.wikiArticleBookmarkIds, b.wikiArticleBookmarkIds) &&
+  isSameIdSet(a.wikiEntityBookmarkIds, b.wikiEntityBookmarkIds) &&
   isSameIdSet(a.publicationCommentIds, b.publicationCommentIds) &&
   isSameIdSet(a.imageIds, b.imageIds)
 

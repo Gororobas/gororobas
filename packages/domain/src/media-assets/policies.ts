@@ -11,7 +11,7 @@ import {
 import type { MediaAssetRow } from "./domain.js"
 
 export const mediaPolicies = {
-  canAttachToWikiArticle: platformPermission("wiki-article:revise"),
+  canAttachToWikiEntity: platformPermission("wiki-entity:revise"),
   canCreate: platformPermission("media:create"),
   canAttach: (
     media: Pick<MediaAssetRow, "ownerProfileId">,

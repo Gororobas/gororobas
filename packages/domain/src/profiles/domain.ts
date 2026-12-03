@@ -3,7 +3,12 @@
  */
 import { Schema, Struct } from "effect"
 
-import { InformationVisibility, ProfileType, ProfileVisibility } from "../common/enums.js"
+import {
+  InformationVisibility,
+  ProfileType,
+  ProfileVisibility,
+  WikiEntityKind,
+} from "../common/enums.js"
 import {
   MediaAssetId,
   OrganizationId,
@@ -11,13 +16,12 @@ import {
   ProfileId,
   PublicationCommentId,
   PublicationId,
-  WikiArticleId,
+  WikiEntityId,
 } from "../common/ids.js"
 import { Handle, TimestampedStruct } from "../common/primitives.js"
 import { toSearchableText } from "../common/utils/strings.js"
 import { OrganizationRow } from "../organizations/domain.js"
 import { TiptapDocument } from "../rich-text/domain.js"
-import { WikiArticleKind } from "../wiki/wiki-article.js"
 import { ProfileLocationCardData } from "./locations.js"
 
 export const ProfileSearchParams = Schema.Struct({
@@ -66,7 +70,7 @@ const CoreProfileRow = Schema.Struct({
   name: Schema.Trimmed.check(Schema.isNonEmpty()),
   photoId: Schema.NullOr(MediaAssetId),
   visibility: ProfileVisibility,
-  /** Who sees the wiki articles the profile saved, and how it relates to them. */
+  /** Who sees the wiki entities the profile saved, and how it relates to them. */
   bookmarksVisibility: InformationVisibility,
 })
 
@@ -97,7 +101,7 @@ const pageFields = {
   /** Whether the reader may see what the profile saved; when not, its page doesn't mention it. */
   areBookmarksVisible: Schema.Boolean,
   /** The kinds of article it saved, for filtering them; empty when the reader can't see them. */
-  bookmarkedKinds: Schema.Array(WikiArticleKind),
+  bookmarkedKinds: Schema.Array(WikiEntityKind),
 }
 
 export const OrganizationProfilePageData = Schema.Struct({
@@ -128,7 +132,7 @@ export type ProfileMetadataResult = typeof ProfileMetadataResult.Type
 export const ProfileContent = Schema.Struct({
   postIds: Schema.Array(PublicationId),
   eventIds: Schema.Array(PublicationId),
-  wikiArticleBookmarkIds: Schema.Array(WikiArticleId),
+  wikiEntityBookmarkIds: Schema.Array(WikiEntityId),
   publicationCommentIds: Schema.Array(PublicationCommentId),
   imageIds: Schema.Array(MediaAssetId),
 })
@@ -138,7 +142,7 @@ export type ProfileContent = typeof ProfileContent.Type
 export const ProfileContentCounts = Schema.Struct({
   posts: Schema.Finite,
   events: Schema.Finite,
-  wikiArticleBookmarks: Schema.Finite,
+  wikiEntityBookmarks: Schema.Finite,
   publicationComments: Schema.Finite,
   images: Schema.Finite,
 })
@@ -148,7 +152,7 @@ export type ProfileContentCounts = typeof ProfileContentCounts.Type
 export const countProfileContent = (content: ProfileContent): ProfileContentCounts => ({
   posts: content.postIds.length,
   events: content.eventIds.length,
-  wikiArticleBookmarks: content.wikiArticleBookmarkIds.length,
+  wikiEntityBookmarks: content.wikiEntityBookmarkIds.length,
   publicationComments: content.publicationCommentIds.length,
   images: content.imageIds.length,
 })

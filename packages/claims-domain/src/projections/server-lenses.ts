@@ -6,7 +6,7 @@ import {
   ObservedProviderData,
   observationSuccessData,
 } from "../external-data.js"
-import { ArticlePath, GbifTaxonId, SyntropediaPlantId, WikiArticleId, WikidataId } from "../ids.js"
+import { ArticlePath, GbifTaxonId, SyntropediaPlantId, WikiEntityId, WikidataId } from "../ids.js"
 
 export const PathMatchKind = Schema.Literals(["ID", "LEGACY_HANDLE", "NAME", "SCIENTIFIC_NAME"])
 
@@ -14,7 +14,7 @@ export type PathMatchKind = typeof PathMatchKind.Type
 
 export const ArticlePathTarget = Schema.Struct({
   path: ArticlePath,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   matchKind: PathMatchKind,
 })
 
@@ -27,7 +27,7 @@ export const ArticlesByPath = Schema.Struct({
 export type ArticlesByPath = typeof ArticlesByPath.Type
 
 export const ExternalIdsProjection = Schema.Struct({
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   wikidataId: Schema.OptionFromNullOr(WikidataId),
   gbifTaxonId: Schema.OptionFromNullOr(GbifTaxonId),
   syntropediaPlantId: Schema.OptionFromNullOr(SyntropediaPlantId),
@@ -67,7 +67,7 @@ const extractWikidataFirstGbifId = (
  * Derive authoritative external IDs for an article from its claims and latest Wikidata P846 fallback.
  */
 export const resolveExternalIdsForArticle = (input: {
-  readonly articleId: WikiArticleId
+  readonly articleId: WikiEntityId
   readonly claims: ReadonlyArray<ClaimAdded>
   readonly observations: ReadonlyArray<ExternalDataObserved>
 }): ExternalIdsProjection => {

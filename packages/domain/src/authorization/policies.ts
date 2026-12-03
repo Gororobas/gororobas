@@ -1,11 +1,9 @@
 import { mediaPolicies } from "../media-assets/policies.js"
-import { moderationPolicies } from "../moderation/policies.js"
 import { organizationsPolicies } from "../organizations/policies.js"
 import { peoplePolicies } from "../people/policies.js"
 import { profilePolicies } from "../profiles/policies.js"
 import { publicationCommentsPolicies } from "../publication-comments/policies.js"
 import { publicationsPolicies } from "../publications/policies.js"
-import { wikiPolicies } from "../wiki/policies.js"
 import {
   assertAuthenticated,
   assertNonBlockedPerson,
@@ -19,7 +17,6 @@ const Policies = {
   common: { assertTrustedPerson, assertAuthenticated, assertNonBlockedPerson },
 
   // Cross-cutting
-  moderation: moderationPolicies,
   revisions: {
     canEvaluate: platformPermission("revisions:evaluate"),
   },
@@ -30,7 +27,6 @@ const Policies = {
   organizations: organizationsPolicies,
   people: peoplePolicies,
   publications: publicationsPolicies,
-  wiki: wikiPolicies,
   profiles: profilePolicies,
 }
 

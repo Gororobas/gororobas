@@ -6,7 +6,6 @@ import { OutsideWriteTransaction } from "../authentication/middleware.js"
 import { UnauthorizedError } from "../authorization/session.js"
 import { ModerationStatus } from "../common/enums.js"
 import { MediaAssetId } from "../common/ids.js"
-import { ModerateContentPayload, ModerationResult } from "../moderation/domain.js"
 import { MediaAssetRequest } from "./domain.js"
 import { MediaAssetStorageError, InvalidMediaAssetError, MediaNotFoundError } from "./errors.js"
 
@@ -41,13 +40,5 @@ export class MediaAssetsApi extends HttpApiGroup.make("mediaAssets")
       success: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
       error: [MediaNotFoundError, MediaAssetStorageError],
       params: MediaAssetRequest,
-    }),
-  )
-  .add(
-    HttpApiEndpoint.post("moderateMedia", "/media/:id/moderate", {
-      success: ModerationResult,
-      error: [MediaNotFoundError.pipe(HttpApiSchema.status(404)), UnauthorizedError],
-      params: Schema.Struct({ id: MediaAssetId }),
-      payload: ModerateContentPayload,
     }),
   ) {}

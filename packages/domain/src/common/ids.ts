@@ -3,7 +3,7 @@
  */
 import { Schema } from "effect"
 
-const UUID = Schema.String.check(
+export const UUID = Schema.String.check(
   // Lowercase UUID v7 IDs preserve SQLite equality and let native arbitraries generate valid IDs directly.
   Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
 )
@@ -65,14 +65,14 @@ export type PublicationRevisionId = typeof PublicationRevisionId.Type
 export const ModerationEventId = UUID.pipe(Schema.brand("ModerationEventId"))
 export type ModerationEventId = typeof ModerationEventId.Type
 
-export const WikiArticleId = UUID.pipe(Schema.brand("WikiArticleId"))
-export type WikiArticleId = typeof WikiArticleId.Type
+export const WikiEntityId = UUID.pipe(Schema.brand("WikiEntityId"))
+export type WikiEntityId = typeof WikiEntityId.Type
 
 export const ExternalDataObservationId = UUID.pipe(Schema.brand("ExternalDataObservationId"))
 export type ExternalDataObservationId = typeof ExternalDataObservationId.Type
 
-export const WikiArticleRevisionId = UUID.pipe(Schema.brand("WikiArticleRevisionId"))
-export type WikiArticleRevisionId = typeof WikiArticleRevisionId.Type
+export const WikiEntityRevisionId = UUID.pipe(Schema.brand("WikiEntityRevisionId"))
+export type WikiEntityRevisionId = typeof WikiEntityRevisionId.Type
 
 export const NanoId = Schema.String.pipe(Schema.brand("NanoId"))
 export type NanoId = typeof NanoId.Type

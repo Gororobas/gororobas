@@ -34,7 +34,7 @@ const personIdArbitrary = Arbitrary.schema(PersonId)
 _"For all X satisfying P, the action is **denied**."_
 
 ```ts
-it.effect("newcomers cannot create wiki articles", () =>
+it.effect("newcomers cannot create wiki entities", () =>
   propertyWithPrecondition(accountSessionArbitrary, isNewcomer, (session) =>
     Effect.map(runPolicySuccess(Policies.wiki.canCreate, session), (allowed) => !allowed),
   ),

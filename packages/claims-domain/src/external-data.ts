@@ -6,7 +6,7 @@ import {
   ExternalProvider,
   GbifTaxonId,
   SyntropediaPlantId,
-  WikiArticleId,
+  WikiEntityId,
   WikidataId,
 } from "./ids.js"
 import {
@@ -137,7 +137,7 @@ export type ExternalObservationOutcome = typeof ExternalObservationOutcome.Type
 
 export const ExternalDataObserved = Schema.TaggedStruct("ExternalDataObserved", {
   observationId: ExternalObservationId,
-  articleId: WikiArticleId,
+  articleId: WikiEntityId,
   provider: ExternalProvider,
   entityObservedId: EntityObservedId,
   observedAt: UtcTimestamp,
