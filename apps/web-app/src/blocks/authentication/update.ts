@@ -1,4 +1,3 @@
-import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { Array as EffectArray, Predicate } from "effect"
 
 import {
@@ -10,7 +9,6 @@ import {
   NAME_FIELD_ID,
   ReloadPage,
   ResendCode,
-  RestoreSession,
   SendCode,
   SignOut,
   VerifyCode,
@@ -34,7 +32,10 @@ const sentCode = (pending: PendingCode, notice?: AuthenticationNotice) => ({
   model: {
     stage: awaitingCode({ pending, canResend: false, ...(notice === undefined ? {} : { notice }) }),
   },
-  commands: [WaitForResendCooldown({ sentAt: pending.sentAt }), FocusField({ id: CODE_FIELD_ID })],
+  commands: [
+    WaitForResendCooldown.make({ sentAt: pending.sentAt }),
+    FocusField.make({ id: CODE_FIELD_ID }),
+  ],
 })
 
 const verifyCode = (model: Model) =>
@@ -43,23 +44,21 @@ const verifyCode = (model: Model) =>
   model.stage.code.length === CODE_LENGTH
     ? {
         model: { stage: { ...model.stage, isBusy: true, notice: null } },
-        commands: [VerifyCode({ pending: model.stage.pending, code: model.stage.code })],
+        commands: [VerifyCode.make({ pending: model.stage.pending, code: model.stage.code })],
       }
     : { model }
 
 const signOut = (model: Model) =>
   Predicate.isTagged(model.stage, "SignedIn") && !model.stage.isSigningOut
-    ? { model: { stage: { ...model.stage, isSigningOut: true } }, commands: [SignOut()] }
+    ? { model: { stage: { ...model.stage, isSigningOut: true } }, commands: [SignOut.make()] }
     : { model }
 
-export const inMessageUpdate = AuthenticationComposition.makeInMessageUpdate({
-  RequestedRestoreSession: (model) => ({ model, commands: [RestoreSession()] }),
-  RequestedSignOut: signOut,
-})
+export const update = AuthenticationComposition.update({
+  ChangedSessionAccess: ($, message) => {
+    const model = $.model
+    const { state } = message
 
-export const update = AuthenticationComposition.makeUpdate.withContext(
-  (language: SupportedLanguage) => ({
-    ChangedSessionAccess: (model, { state }) => {
+    const next = (() => {
       const { stage } = model
 
       if (
@@ -77,121 +76,241 @@ export const update = AuthenticationComposition.makeUpdate.withContext(
       }
 
       return { model }
-    },
-    ChangedConnection: (model) => ({ model, commands: [CheckConnection()] }),
-    SwitchedAccount: (model) => ({ model, commands: [ReloadPage()] }),
-    UpdatedEmail: (model, { value }) =>
-      Predicate.isTagged(model.stage, "EnteringEmail")
-        ? { model: { stage: { ...model.stage, email: value } } }
-        : { model },
-    SubmittedEmail: (model) =>
+    })()
+
+    return $.set(next.model)
+  },
+  ChangedConnection: ($) => {
+    const model = $.model
+
+    return $.set(model).run(CheckConnection.make())
+  },
+  SwitchedAccount: ($) => {
+    const model = $.model
+
+    return $.set(model).run(ReloadPage.make())
+  },
+  UpdatedEmail: ($, message) => {
+    const model = $.model
+    const { value } = message
+
+    const next = Predicate.isTagged(model.stage, "EnteringEmail")
+      ? { model: { stage: { ...model.stage, email: value } } }
+      : { model }
+    return $.set(next.model)
+  },
+  SubmittedEmail: ($) => {
+    const model = $.model
+    const { language } = $.props
+
+    const next =
       Predicate.isTagged(model.stage, "EnteringEmail") && !model.stage.isSending
         ? {
             model: { stage: { ...model.stage, isSending: true, error: null } },
-            commands: [SendCode({ email: model.stage.email, language })],
+            commands: [SendCode.make({ email: model.stage.email, language })],
           }
-        : { model },
-    // A complete code submits itself, whether typed, pasted or filled from the email by the device.
-    UpdatedCode: (model, { value }) =>
-      Predicate.isTagged(model.stage, "AwaitingCode")
-        ? verifyCode({
-            stage: { ...model.stage, code: value.replace(/\D/g, "").slice(0, CODE_LENGTH) },
-          })
-        : { model },
-    SubmittedCode: verifyCode,
-    ClickedResend: (model) =>
+        : { model }
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  // A complete code submits itself, whether typed, pasted or filled from the email by the device.
+  UpdatedCode: ($, message) => {
+    const model = $.model
+    const { value } = message
+
+    const next = Predicate.isTagged(model.stage, "AwaitingCode")
+      ? verifyCode({
+          stage: { ...model.stage, code: value.replace(/\D/g, "").slice(0, CODE_LENGTH) },
+        })
+      : { model }
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  SubmittedCode: ($) => {
+    const next = verifyCode($.model)
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  ClickedResend: ($) => {
+    const model = $.model
+    const { language } = $.props
+
+    const next =
       Predicate.isTagged(model.stage, "AwaitingCode") &&
       !model.stage.isBusy &&
       model.stage.canResend
         ? {
             model: { stage: { ...model.stage, isBusy: true, notice: null } },
-            commands: [ResendCode({ pending: model.stage.pending, language })],
+            commands: [ResendCode.make({ pending: model.stage.pending, language })],
           }
-        : { model },
-    ClickedUseDifferentEmail: (model) =>
-      Predicate.isTagged(model.stage, "AwaitingCode")
-        ? {
-            model: { stage: enteringEmail(model.stage.pending.email) },
-            commands: [FocusField({ id: EMAIL_FIELD_ID })],
-          }
-        : { model },
-    UpdatedName: (model, { value }) =>
-      Predicate.isTagged(model.stage, "Onboarding")
-        ? { model: { stage: { ...model.stage, name: value } } }
-        : { model },
-    SubmittedName: (model) =>
+        : { model }
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  ClickedUseDifferentEmail: ($) => {
+    const model = $.model
+
+    const next = Predicate.isTagged(model.stage, "AwaitingCode")
+      ? {
+          model: { stage: enteringEmail(model.stage.pending.email) },
+          commands: [FocusField.make({ id: EMAIL_FIELD_ID })],
+        }
+      : { model }
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  UpdatedName: ($, message) => {
+    const model = $.model
+    const { value } = message
+
+    const next = Predicate.isTagged(model.stage, "Onboarding")
+      ? { model: { stage: { ...model.stage, name: value } } }
+      : { model }
+    return $.set(next.model)
+  },
+  SubmittedName: ($) => {
+    const model = $.model
+    const { language } = $.props
+
+    const next =
       Predicate.isTagged(model.stage, "Onboarding") && !model.stage.isSaving
         ? {
             model: { stage: { ...model.stage, isSaving: true, error: null } },
-            commands: [CompleteOnboarding({ name: model.stage.name, language })],
+            commands: [CompleteOnboarding.make({ name: model.stage.name, language })],
           }
-        : { model },
-    ClickedSignOut: signOut,
-    CompletedRestoreSession: (model, { session }) =>
-      RestoredSession.match(session, {
-        SignedOut: () =>
-          Predicate.isTagged(model.stage, "Restoring") || isSignedIn(model)
-            ? { model: { stage: enteringEmail() } }
-            : { model },
-        AwaitingCode: ({ pending, canResend }) =>
-          canResend
-            ? {
-                model: { stage: awaitingCode({ pending, canResend }) },
-                commands: [FocusField({ id: CODE_FIELD_ID })],
-              }
-            : sentCode(pending),
-        SignedIn: ({ name, connection }) => ({
-          model: { stage: signedIn(name, connection) },
-          commands: EffectArray.filter([CheckConnection()], () => connection === "Checking"),
-        }),
-        FailedLink: () => ({
-          model: {
-            stage: enteringEmail("", "LinkFailed"),
-          },
-        }),
+        : { model }
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  ClickedSignOut: ($) => {
+    const next = signOut($.model)
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  CompletedRestoreSession: ($, message) => {
+    const model = $.model
+    const { session } = message
+
+    const next = RestoredSession.match(session, {
+      SignedOut: () =>
+        Predicate.isTagged(model.stage, "Restoring") || isSignedIn(model)
+          ? { model: { stage: enteringEmail() } }
+          : { model },
+      AwaitingCode: ({ pending, canResend }) =>
+        canResend
+          ? {
+              model: { stage: awaitingCode({ pending, canResend }) },
+              commands: [FocusField.make({ id: CODE_FIELD_ID })],
+            }
+          : sentCode(pending),
+      SignedIn: ({ name, connection }) => ({
+        model: { stage: signedIn(name, connection) },
+        commands: EffectArray.filter([CheckConnection.make()], () => connection === "Checking"),
       }),
-    SucceededSendCode: (_, { pending }) => sentCode(pending),
-    FailedSendCode: (model, { error }) =>
-      Predicate.isTagged(model.stage, "EnteringEmail")
-        ? { model: { stage: { ...model.stage, isSending: false, error } } }
-        : { model },
-    SucceededResendCode: (model, { pending }) =>
-      Predicate.isTagged(model.stage, "AwaitingCode") ? sentCode(pending, "CodeResent") : { model },
-    FailedResendCode: (model, { error }) =>
-      Predicate.isTagged(model.stage, "AwaitingCode")
-        ? { model: { stage: { ...model.stage, isBusy: false, notice: error } } }
-        : { model },
-    CompletedWaitForResendCooldown: (model, { sentAt }) =>
+      FailedLink: () => ({
+        model: {
+          stage: enteringEmail("", "LinkFailed"),
+        },
+      }),
+    })
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  SucceededSendCode: ($, message) => {
+    const { pending } = message
+
+    const next = sentCode(pending)
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  FailedSendCode: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    const next = Predicate.isTagged(model.stage, "EnteringEmail")
+      ? { model: { stage: { ...model.stage, isSending: false, error } } }
+      : { model }
+    return $.set(next.model)
+  },
+  SucceededResendCode: ($, message) => {
+    const model = $.model
+    const { pending } = message
+
+    const next = Predicate.isTagged(model.stage, "AwaitingCode")
+      ? sentCode(pending, "CodeResent")
+      : { model }
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  FailedResendCode: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    const next = Predicate.isTagged(model.stage, "AwaitingCode")
+      ? { model: { stage: { ...model.stage, isBusy: false, notice: error } } }
+      : { model }
+    return $.set(next.model)
+  },
+  CompletedWaitForResendCooldown: ($, message) => {
+    const model = $.model
+    const { sentAt } = message
+
+    const next =
       Predicate.isTagged(model.stage, "AwaitingCode") && model.stage.pending.sentAt === sentAt
         ? { model: { stage: { ...model.stage, canResend: true } } }
-        : { model },
-    SucceededVerifyCode: (_, { name }) => ({
-      model: { stage: signedIn(name) },
-      // New accounts continue with their name; others see the page again as themselves.
-      commands: [name === null ? FocusField({ id: NAME_FIELD_ID }) : ReloadPage()],
-    }),
-    // A wrong code is cleared so the next attempt starts from an empty field.
-    FailedVerifyCode: (model, { error }) =>
-      Predicate.isTagged(model.stage, "AwaitingCode")
-        ? {
-            model: { stage: { ...model.stage, code: "", isBusy: false, notice: error } },
-            commands: [FocusField({ id: CODE_FIELD_ID })],
-          }
-        : { model },
-    SucceededCompleteOnboarding: (_, { name }) => ({
-      model: { stage: signedIn(name) },
-      outMessage: OutMessage.CompletedOnboarding(),
-    }),
-    FailedCompleteOnboarding: (model, { error }) =>
-      Predicate.isTagged(model.stage, "Onboarding")
-        ? { model: { stage: { ...model.stage, isSaving: false, error } } }
-        : { model },
-    SucceededSignOut: () => ({ model: { stage: enteringEmail() } }),
-    FailedSignOut: (model) =>
-      Predicate.isTagged(model.stage, "SignedIn")
-        ? { model: { stage: { ...model.stage, isSigningOut: false } } }
-        : { model },
-    CompletedFocusField: (model) => ({ model }),
-    CompletedReloadPage: (model) => ({ model }),
-  }),
-)
+        : { model }
+    return $.set(next.model)
+  },
+  SucceededVerifyCode: ($, message) => {
+    const { name } = message
+
+    return $.set({ stage: signedIn(name) }).run(
+      name === null ? FocusField.make({ id: NAME_FIELD_ID }) : ReloadPage.make(),
+    )
+  },
+  // A wrong code is cleared so the next attempt starts from an empty field.
+  FailedVerifyCode: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    const next = Predicate.isTagged(model.stage, "AwaitingCode")
+      ? {
+          model: { stage: { ...model.stage, code: "", isBusy: false, notice: error } },
+          commands: [FocusField.make({ id: CODE_FIELD_ID })],
+        }
+      : { model }
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  SucceededCompleteOnboarding: ($, message) => {
+    const { name } = message
+
+    return $.set({ stage: signedIn(name) }).emit(OutMessage.CompletedOnboarding())
+  },
+  FailedCompleteOnboarding: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    const next = Predicate.isTagged(model.stage, "Onboarding")
+      ? { model: { stage: { ...model.stage, isSaving: false, error } } }
+      : { model }
+    return $.set(next.model)
+  },
+  SucceededSignOut: ($) => {
+    return $.set({ stage: enteringEmail() })
+  },
+  FailedSignOut: ($) => {
+    const model = $.model
+
+    const next = Predicate.isTagged(model.stage, "SignedIn")
+      ? { model: { stage: { ...model.stage, isSigningOut: false } } }
+      : { model }
+    return $.set(next.model)
+  },
+  CompletedFocusField: ($) => {
+    const model = $.model
+
+    return $.set(model)
+  },
+  CompletedReloadPage: ($) => {
+    const model = $.model
+
+    return $.set(model)
+  },
+})

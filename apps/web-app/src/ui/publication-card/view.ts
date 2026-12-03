@@ -4,8 +4,10 @@ import type { ApiPublicationCardData } from "@gororobas/domain/publications/doma
 import { tiptapToText } from "@gororobas/domain/rich-text/tiptap-to-text"
 import { msg } from "@lingui/core/macro"
 import { Color, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, DateTime, Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { wikiArticleUrl } from "../../app/route"
 import { formatFullDate, formatRelativeDate } from "../../lib/relative-dates"
@@ -15,7 +17,6 @@ import { audioUrl, imageUrl } from "../../media-urls"
 import { AppText, type AppTextAppearance } from "../app-text"
 import { LoadingState } from "../loading-state"
 import { MysteriousAuthor } from "../mysterious-author"
-import { styledAttributes } from "../pleat-attributes"
 import { ProfileRow } from "../profile-row"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import {
@@ -126,8 +127,8 @@ export type PublicationCardConfig = Readonly<{
 /** A post or event as it appears in lists: when, its themes, an excerpt, its first media, and who wrote it. */
 export const view = <Message>(
   { language, publication, maybeToday }: PublicationCardConfig,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const content = tiptapToText(publication.content)
   const maybeAudio = EffectArray.findFirst(
     publication.mediaAssets,
@@ -139,8 +140,8 @@ export const view = <Message>(
   )
   const maybePublishedAt = Option.fromNullishOr(publication.publishedAt)
 
-  return h.article(styledAttributes([], cardStyle), [
-    h.div(styledAttributes([], rowStyle), [
+  return h.article.pipe(css(cardStyle)).children([
+    h.div.pipe(css(rowStyle)).children([
       AppText.view(
         {
           element: "p",
@@ -149,9 +150,11 @@ export const view = <Message>(
           isMuted: true,
           weight: "medium",
           styles: [Style.make({ flexShrink: 0 })],
-          attributes: EffectArray.fromOption(
-            Option.map(maybePublishedAt, (date) => h.Title(formatFullDate(date, language))),
-          ),
+          attributes: {
+            title: Option.map(maybePublishedAt, (date) => formatFullDate(date, language)).pipe(
+              Option.getOrUndefined,
+            ),
+          },
           children: [
             Option.match(maybePublishedAt, {
               onNone: () => translatorFor(language)._(msg`Draft`),
@@ -165,16 +168,18 @@ export const view = <Message>(
         },
         h,
       ),
-      h.div(
-        styledAttributes([h.AriaLabel(translatorFor(language)._(msg`Themes`))], tagsRowStyle),
-        publication.concepts.map((concept) =>
-          h.keyed("a")(
-            concept.id,
-            styledAttributes([h.Href(wikiArticleUrl(language, concept))], tagStyle),
-            [primaryName(concept)],
+      h.div
+        .attr("aria-label", String(translatorFor(language)._(msg`Themes`)))
+        .pipe(css(tagsRowStyle))
+        .children(
+          publication.concepts.map((concept) =>
+            h.a
+              .key(concept.id)
+              .attr("href", String(wikiArticleUrl(language, concept)))
+              .pipe(css(tagStyle))
+              .children([primaryName(concept)]),
           ),
         ),
-      ),
     ]),
     AppText.view(
       {
@@ -191,31 +196,30 @@ export const view = <Message>(
       {
         onEmpty: () => [],
         onNonEmpty: (media) => [
-          h.div(
-            styledAttributes([], mediaStyle),
+          h.div.pipe(css(mediaStyle)).children(
             media.map((item) =>
               item.format === "AUDIO"
-                ? h.audio([
-                    h.Src(audioUrl(item.id)),
-                    h.Attribute("controls", ""),
-                    h.Attribute("preload", "none"),
-                  ])
-                : h.img(
-                    styledAttributes(
-                      [h.Src(imageUrl(item.id, 1280)), h.Alt(""), h.Attribute("loading", "lazy")],
-                      imageStyle,
-                    ),
-                  ),
+                ? h.audio
+                    .attr("src", String(audioUrl(item.id)))
+                    .attr("controls", "")
+                    .attr("preload", "none")
+                : h.img
+                    .attr("src", String(imageUrl(item.id, 1280)))
+                    .attr("alt", "")
+                    .attr("loading", "lazy")
+                    .pipe(css(imageStyle)),
             ),
           ),
         ],
       },
     ),
-    h.footer(styledAttributes([], footerStyle), [
-      isHiddenProfile(publication.owner)
-        ? MysteriousAuthor.view({ id: `mysterious-author-${publication.id}`, language }, h)
-        : ProfileRow.view({ profile: publication.owner, language, size: "compact" }, h),
-    ]),
+    h.footer
+      .pipe(css(footerStyle))
+      .children([
+        isHiddenProfile(publication.owner)
+          ? MysteriousAuthor.view({ id: `mysterious-author-${publication.id}`, language }, h)
+          : ProfileRow.view({ profile: publication.owner, language, size: "compact" }, h),
+      ]),
   ])
 }
 
@@ -230,34 +234,46 @@ const skeletonCopyStyle = Style.make({
 const skeletonOwnerTextStyle = Style.make({ display: "grid", flex: 1, rowGap: space[2] })
 
 /** A publication card on its way, on the same recipe-card surface. */
-export const skeleton = <Message>(h: HtmlBuilder<Message>): Html =>
-  h.div(styledAttributes([], cardStyle), [
-    h.div(styledAttributes([], rowStyle), [
-      LoadingState.bone({ shape: "pill" }, h),
-      h.div(styledAttributes([], skeletonTagsStyle), [
-        LoadingState.bone({ shape: "pill" }, h),
-        LoadingState.bone({ shape: "pill" }, h),
-      ]),
-    ]),
-    h.div(styledAttributes([], skeletonCopyStyle), [
-      LoadingState.bone({ shape: "line" }, h),
-      LoadingState.bone({ shape: "line" }, h),
-      LoadingState.bone({ shape: "shortLine" }, h),
-    ]),
-    h.div(styledAttributes([], footerStyle), [
-      LoadingState.bone({ shape: "avatar" }, h),
-      h.div(styledAttributes([], skeletonOwnerTextStyle), [
-        LoadingState.bone({ shape: "shortLine" }, h),
-        LoadingState.bone({ shape: "shortLine", styles: [Style.make({ inlineSize: "35%" })] }, h),
-      ]),
-    ]),
-  ])
+export const skeleton = <Message>(h: Html.H<Message>): View.Content<Message> =>
+  h.div
+    .pipe(css(cardStyle))
+    .children([
+      h.div
+        .pipe(css(rowStyle))
+        .children([
+          LoadingState.bone({ shape: "pill" }, h),
+          h.div
+            .pipe(css(skeletonTagsStyle))
+            .children([
+              LoadingState.bone({ shape: "pill" }, h),
+              LoadingState.bone({ shape: "pill" }, h),
+            ]),
+        ]),
+      h.div
+        .pipe(css(skeletonCopyStyle))
+        .children([
+          LoadingState.bone({ shape: "line" }, h),
+          LoadingState.bone({ shape: "line" }, h),
+          LoadingState.bone({ shape: "shortLine" }, h),
+        ]),
+      h.div
+        .pipe(css(footerStyle))
+        .children([
+          LoadingState.bone({ shape: "avatar" }, h),
+          h.div
+            .pipe(css(skeletonOwnerTextStyle))
+            .children([
+              LoadingState.bone({ shape: "shortLine" }, h),
+              LoadingState.bone(
+                { shape: "shortLine", styles: [Style.make({ inlineSize: "35%" })] },
+                h,
+              ),
+            ]),
+        ]),
+    ])
 
 const skeletonListStyle = Style.make({ display: "grid", rowGap: space[3] })
 
 /** `count` publication cards on their way, stacked as lists of them are. */
-export const skeletons = <Message>(count: number, h: HtmlBuilder<Message>): Html =>
-  h.div(
-    styledAttributes([], skeletonListStyle),
-    EffectArray.makeBy(count, () => skeleton(h)),
-  )
+export const skeletons = <Message>(count: number, h: Html.H<Message>): View.Content<Message> =>
+  h.div.pipe(css(skeletonListStyle)).children(EffectArray.makeBy(count, () => skeleton(h)))

@@ -42,7 +42,7 @@ const iconSource = (
   iconName: string,
   paths: { readonly duotone: string; readonly filled: string; readonly outline: string },
 ): string =>
-  `import { type Html } from "foldkit/html"\nimport { reiconGenerator, type IconConfig } from "../reicon-generator.js"\n\nexport const ${toExportName(iconName)} = (config: IconConfig = {}): Html =>\n  reiconGenerator(\n    {\n      duotone: "${escapeString(paths.duotone)}",\n      filled: "${escapeString(paths.filled)}",\n      outline: "${escapeString(paths.outline)}",\n    },\n    config,\n  )\n`
+  `import { reiconGenerator, type IconConfig } from "../reicon-generator.js"\n\nexport const ${toExportName(iconName)} = (config: IconConfig = {}) =>\n  reiconGenerator(\n    {\n      duotone: "${escapeString(paths.duotone)}",\n      filled: "${escapeString(paths.filled)}",\n      outline: "${escapeString(paths.outline)}",\n    },\n    config,\n  )\n`
 
 const barrelSource = (): string =>
   ICONS_OF_INTEREST.reduce<ReadonlyArray<string>>((exports, icon) => {

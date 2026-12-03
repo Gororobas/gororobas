@@ -1,13 +1,14 @@
 import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { ProfileCardData } from "@gororobas/domain/profiles/domain"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { profileUrl } from "../../app/route"
 import { imageUrl } from "../../media-urls"
 import { AppText } from "../app-text"
-import { styledAttributes } from "../pleat-attributes"
 import { profileAvatar, type ProfileAvatarSize } from "../profile-avatar/view"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { radius, space, tones } from "../theme"
@@ -30,22 +31,26 @@ const nameStyle = Style.make({ color: tones.neutral.shade[700] })
 const nameAppearances = { compact: "footnote", standard: "regular", large: "xl" } as const
 const detailAppearances = { compact: "caption", standard: "footnote", large: "regular" } as const
 
-export type ProfileRowConfig = Readonly<{
+export type ProfileRowConfig<Message = never> = Readonly<{
   profile: ProfileCardData
   language: SupportedLanguage
   size?: Extract<ProfileAvatarSize, "compact" | "standard" | "large">
   /** Details beside the name, such as how many edits the person made. */
-  trailing?: ReadonlyArray<Html>
+  trailing?: ReadonlyArray<View.Content<Message>>
 }>
 
 /** A person or organization: avatar, name and location, leading to their profile. */
-export const view = <Message>(config: ProfileRowConfig, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ProfileRowConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { profile } = config
   const size = config.size ?? "standard"
 
-  return h.a(
-    styledAttributes([h.Href(profileUrl(config.language, { handle: profile.handle }))], rowStyle),
-    [
+  return h.a
+    .attr("href", String(profileUrl(config.language, { handle: profile.handle })))
+    .pipe(css(rowStyle))
+    .children([
       profileAvatar(
         {
           name: profile.name,
@@ -56,7 +61,7 @@ export const view = <Message>(config: ProfileRowConfig, h: HtmlBuilder<Message>)
         },
         h,
       ),
-      h.div(styledAttributes([], textStyle, Style.make({ flex: 1 })), [
+      h.div.pipe(css(textStyle, Style.make({ flex: 1 }))).children([
         AppText.view(
           {
             element: "span",
@@ -82,6 +87,5 @@ export const view = <Message>(config: ProfileRowConfig, h: HtmlBuilder<Message>)
             ]),
       ]),
       ...(config.trailing ?? []),
-    ],
-  )
+    ])
 }

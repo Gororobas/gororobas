@@ -10,12 +10,14 @@ import {
   WikiChildPlacesPage,
 } from "@gororobas/domain/wiki/domain"
 import { Schema } from "effect"
-import { defineMessageUnion } from "foldkit/message"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../lib/client-failure"
 import { ViewerBookmarks } from "../../lib/viewer-bookmarks"
+import { OpenOverlay } from "../../ui/popover-drawer/state"
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
+  ChangedOverlay: { overlay: OpenOverlay },
   SucceededLoadPage: { page: WikiArticleQueriedPageData },
   FailedLoadPage: { error: ClientFailure },
   SucceededLoadRelated: { articles: Schema.Array(RelatedWikiArticle) },

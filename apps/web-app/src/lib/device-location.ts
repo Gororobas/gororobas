@@ -1,13 +1,13 @@
 import { Coordinates, areaContains, type AreaGeometry } from "@gororobas/domain/places/geometry"
 import { ElevationInMeters } from "@gororobas/domain/profiles/locations"
 import { Effect, Option, Schema } from "effect"
-import { defineTaggedUnion } from "foldkit/schema"
+import { UiSchema } from "effect/ui"
 
 /**
  * Where the device is. Only read when someone asks, and kept in memory: coordinates only travel to
  * lookups that turn them into places, which don't keep them.
  */
-export const DeviceLocation = defineTaggedUnion({
+export const DeviceLocation = UiSchema.TaggedEnum({
   Unrequested: {},
   Locating: {},
   Located: { coordinates: Coordinates, maybeElevation: Schema.Option(ElevationInMeters) },

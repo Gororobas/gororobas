@@ -1,7 +1,8 @@
 import { Recipe, Style, When } from "@pleat/core"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { borderWidth, radius, space, toneColors } from "../theme"
 
@@ -39,26 +40,30 @@ export const appCardStyle = Recipe.make({
   defaults: { kind: "card", isInteractive: false, isSelected: false },
 })
 
-export type AppCardProps = Parameters<typeof appCardStyle>[0]
+export type AppCardProps = NonNullable<Parameters<typeof appCardStyle>[0]>
 
 export interface AppCardConfig<Message> extends AppCardProps {
   readonly element?: "div" | "section" | "article" | "aside"
-  readonly attributes?: ReadonlyArray<Attribute<Message> | ChildAttribute>
+  readonly attributes?: Readonly<Record<string, string | undefined>>
   readonly styles?: ReadonlyArray<Style.Style>
-  readonly children: ReadonlyArray<Html>
+  readonly children: ReadonlyArray<View.Content<Message>>
 }
 
 /** A bordered surface for grouped content, painted from the tone context. */
-export const view = <Message>(config: AppCardConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h[config.element ?? "div"](
-    styledAttributes(
-      config.attributes ?? [],
-      appCardStyle({
-        kind: config.kind,
-        isInteractive: config.isInteractive,
-        isSelected: config.isSelected,
-      }),
-      ...(config.styles ?? []),
-    ),
-    config.children,
-  )
+export const view = <Message>(
+  config: AppCardConfig<Message>,
+  _h: Html.H<Message>,
+): View.Content<Message> =>
+  new Html.Element<Message>(config.element ?? "div")
+    .attrs(config.attributes ?? {})
+    .pipe(
+      css(
+        appCardStyle({
+          kind: config.kind,
+          isInteractive: config.isInteractive,
+          isSelected: config.isSelected,
+        }),
+        ...(config.styles ?? []),
+      ),
+    )
+    .children(config.children)

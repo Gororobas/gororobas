@@ -3,12 +3,13 @@ import type { GbifClassification } from "@gororobas/domain/wiki/domain"
 import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
+import { cssClass } from "@pleat/ui"
 import { Array as EffectArray, Option, Order, String as EffectString } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { type Translator, translatorFor } from "../../../lib/translations"
 import * as Icons from "../../../ui/icons"
-import { styledAttributes, styledClassName } from "../../../ui/pleat-attributes"
 import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import {
   borderWidth,
@@ -19,7 +20,8 @@ import {
   toneColors,
   tones,
 } from "../../../ui/theme"
-import { ClassificationBinding, type WikiArticleViewBuilder } from "../composition"
+import { articleOverlay, type WikiArticleViewBuilder } from "../composition"
+import { Message } from "../message"
 import type { Model } from "../model"
 import {
   attributionDetails,
@@ -192,20 +194,23 @@ const nameStyles = (entry: GbifClassification): ReadonlyArray<Style.Style> => {
 const breadcrumb = (
   classification: ReadonlyArray<GbifClassification>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => [
-  h.span(styledAttributes([], crumbsStyle), [
-    h.span(
-      styledAttributes([], crumbsTextStyle),
-      classification
-        .filter((entry) => rankOf(entry.taxonRank).isInBreadcrumb)
-        .flatMap((entry, index) => [
-          ...(index === 0
-            ? []
-            : [h.span(styledAttributes([h.AriaHidden(true)], separatorStyle), [" › "])]),
-          h.span(styledAttributes([], ...nameStyles(entry)), [entry.scientificName]),
-        ]),
-    ),
-  ]),
+): ReadonlyArray<View.Content<typeof Message.Type>> => [
+  h.span
+    .pipe(css(crumbsStyle))
+    .children([
+      h.span
+        .pipe(css(crumbsTextStyle))
+        .children(
+          classification
+            .filter((entry) => rankOf(entry.taxonRank).isInBreadcrumb)
+            .flatMap((entry, index) => [
+              ...(index === 0
+                ? []
+                : [h.span.attr("aria-hidden", "true").pipe(css(separatorStyle)).children([" › "])]),
+              h.span.pipe(css(...nameStyles(entry))).children([entry.scientificName]),
+            ]),
+        ),
+    ]),
   Icons.chevronDown({ size: "sm" }),
 ]
 
@@ -220,25 +225,27 @@ const fullClassification = (
     i18n: Translator
   }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.dl(styledAttributes([], detailListStyle), [
-    ...(taxonomyGroup === null
-      ? []
-      : [
-          h.dt(styledAttributes([], termStyle), [i18n._(msg`Group`)]),
-          h.dd(styledAttributes([], definitionStyle), [taxonomyGroupName(taxonomyGroup, i18n)]),
-        ]),
-    ...classification.flatMap((entry) => [
-      h.dt(styledAttributes([], termStyle), [rankLabel(entry.taxonRank, i18n)]),
-      h.dd(styledAttributes([], definitionStyle, ...nameStyles(entry)), [entry.scientificName]),
-    ]),
-  ])
+): View.Content<typeof Message.Type> =>
+  h.dl
+    .pipe(css(detailListStyle))
+    .children([
+      ...(taxonomyGroup === null
+        ? []
+        : [
+            h.dt.pipe(css(termStyle)).children([i18n._(msg`Group`)]),
+            h.dd.pipe(css(definitionStyle)).children([taxonomyGroupName(taxonomyGroup, i18n)]),
+          ]),
+      ...classification.flatMap((entry) => [
+        h.dt.pipe(css(termStyle)).children([rankLabel(entry.taxonRank, i18n)]),
+        h.dd.pipe(css(definitionStyle, ...nameStyles(entry))).children([entry.scientificName]),
+      ]),
+    ])
 
 /** A plant's kin in one line, from its kingdom to its genus; the whole classification behind it. */
 export const view = (
   { model, language, page }: Readonly<{ model: Model; language: SupportedLanguage; page: Page }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.filter(Option.fromNullishOr(page.externalData.taxonomy), (taxonomy) =>
       EffectArray.isReadonlyArrayNonEmpty(taxonomy.classification),
@@ -248,34 +255,34 @@ export const view = (
     const i18n = translatorFor(language)
     const names = classification.map((entry) => entry.scientificName).join(", ")
 
-    return h.block(
-      ClassificationBinding.embedView({
-        slotId: model.classification.id,
-        model: model.classification,
-        viewInputs: {
-          title: i18n._(msg`Classification`),
-          trigger: {
-            children: breadcrumb(classification, h),
-            className: styledClassName(triggerStyle),
-            ariaLabel: i18n._(msg`Classification: ${names}`),
-          },
-          toContent: () => [
-            h.div(styledAttributes([], contentStyle), [
+    return articleOverlay(h, {
+      model,
+      id: "classification",
+      config: {
+        title: i18n._(msg`Classification`),
+        trigger: {
+          children: breadcrumb(classification, h),
+          className: cssClass(triggerStyle),
+          ariaLabel: i18n._(msg`Classification: ${names}`),
+        },
+        toContent: () => [
+          h.div
+            .pipe(css(contentStyle))
+            .children([
               fullClassification(
                 { classification, taxonomyGroup: taxonomy.taxonomyGroup, i18n },
                 h,
               ),
               ...EffectArray.fromOption(
                 Option.map(findCredit(page, "GBIF"), (credit) => [
-                  h.hr(styledAttributes([h.AriaHidden(true)], ruleStyle)),
+                  h.hr.attr("aria-hidden", "true").pipe(css(ruleStyle)),
                   attributionDetails({ credit, language }, h),
                 ]),
               ).flat(),
             ]),
-          ],
-          panelClassName: styledClassName(panelStyle),
-          tone: "primary",
-        },
-      }),
-    )
+        ],
+        panelClassName: cssClass(panelStyle),
+        tone: "primary",
+      },
+    })
   })

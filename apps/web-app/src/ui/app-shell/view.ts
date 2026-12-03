@@ -1,13 +1,14 @@
 import { Color, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppButton } from "../app-button"
 import { AppText } from "../app-text"
 import type { IconConfig } from "../icons"
 import * as Icons from "../icons"
 import * as Logo from "../logo"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { pageColumnStyle } from "../styles/page-column"
 import { blur } from "../theme"
@@ -111,7 +112,7 @@ export const searchIconStyle = Style.make({
 
 const bottomBarStyle = Style.make({
   position: "sticky",
-  insetBlockEnd: viewport.keyboardOffset,
+  insetBlockEnd: 0,
   marginBlockStart: "auto",
   flexShrink: 0,
   paddingInline: space[2],
@@ -147,14 +148,14 @@ const bottomCurrentItemStyle = Style.merge(
 export type NavigationItem = Readonly<{
   label: string
   href: string
-  icon: (config?: IconConfig) => Html
+  icon: (config?: IconConfig) => View.Content<never>
   isCurrent: boolean
 }>
 
 const navigationLinks = <Message>(
   items: ReadonlyArray<NavigationItem>,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> =>
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message>> =>
   items.map((item) =>
     AppButton.view(
       {
@@ -178,21 +179,20 @@ export const searchLink = <Message>(
     label,
     ariaLabel,
   }: Readonly<{ href: string; onClick: Message; label: string; ariaLabel: string }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.a(
-    styledAttributes(
-      [h.Href(href), h.AriaLabel(ariaLabel), h.OnClick(onClick)],
-      searchSurfaceStyle,
-      searchLinkStyle,
-    ),
-    [
-      h.span(styledAttributes([h.AriaHidden(true)], searchIconStyle), [
-        Icons.search({ size: "sm" }),
-      ]),
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.a
+    .attr("href", String(href))
+    .attr("aria-label", String(ariaLabel))
+    .on("click", onClick)
+    .pipe(css(searchSurfaceStyle, searchLinkStyle))
+    .children([
+      h.span
+        .attr("aria-hidden", "true")
+        .pipe(css(searchIconStyle))
+        .children([Icons.search({ size: "sm" })]),
       label,
-    ],
-  )
+    ])
 
 /** One language in the menu: its `name` in that language (Português), linking to this page in it. */
 export type LanguageLink = Readonly<{
@@ -202,15 +202,15 @@ export type LanguageLink = Readonly<{
   isCurrent: boolean
 }>
 
-export type HeaderConfig = Readonly<{
+export type HeaderConfig<Message = never> = Readonly<{
   homeHref: string
   homeLabel: string
   navigationLabel: string
   /** The search control: a link to search, or the live field on the search page. */
-  search: Html
+  search: View.Content<Message>
   navigation: ReadonlyArray<NavigationItem>
   /** The settings menu and sign-in, left out while searching so the field has the bar to itself. */
-  trailing: ReadonlyArray<Html>
+  trailing: View.Children<Message, never>
 }>
 
 /** A globe for visitors' menu: the convention people look for to change language. */
@@ -295,104 +295,113 @@ export const menuContent = <Message>(
     languagesLabel: string
     languages: ReadonlyArray<LanguageLink>
   }>,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> => [
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message>> => [
   ...EffectArray.fromOption(
     Option.map(maybeAccount, (account) =>
-      h.a(styledAttributes([h.Href(account.href)], menuItemStyle), [
-        Icons.user({ size: "md" }),
-        h.span(styledAttributes([], menuItemLabelStyle), [account.label]),
-      ]),
+      h.a
+        .attr("href", String(account.href))
+        .pipe(css(menuItemStyle))
+        .children([
+          Icons.user({ size: "md" }),
+          h.span.pipe(css(menuItemLabelStyle)).children([account.label]),
+        ]),
     ),
   ),
   ...(Option.isSome(maybeAccount)
-    ? [h.hr(styledAttributes([h.AriaHidden(true)], menuRuleStyle))]
+    ? [h.hr.attr("aria-hidden", "true").pipe(css(menuRuleStyle))]
     : []),
-  h.nav(styledAttributes([h.AriaLabel(languagesLabel)], menuSectionStyle), [
-    // Visitors' menu is only languages, already named by its title.
-    ...(Option.isSome(maybeAccount)
-      ? [
-          h.span(styledAttributes([h.AriaHidden(true)], menuSectionTitleStyle), [
-            AppText.view(
-              {
-                element: "span",
-                appearance: "footnote",
-                weight: "semibold",
-                children: [languagesLabel],
-              },
-              h,
-            ),
+  h.nav
+    .attr("aria-label", String(languagesLabel))
+    .pipe(css(menuSectionStyle))
+    .children([
+      // Visitors' menu is only languages, already named by its title.
+      ...(Option.isSome(maybeAccount)
+        ? [
+            h.span
+              .attr("aria-hidden", "true")
+              .pipe(css(menuSectionTitleStyle))
+              .children([
+                AppText.view(
+                  {
+                    element: "span",
+                    appearance: "footnote",
+                    weight: "semibold",
+                    children: [languagesLabel],
+                  },
+                  h,
+                ),
+              ]),
+          ]
+        : []),
+      ...languages.map((language) =>
+        h.a
+          .key(language.hreflang)
+          .attr("href", String(language.href))
+          .attr("hreflang", String(language.hreflang))
+          .attr("lang", String(language.hreflang))
+          .attr("aria-current", language.isCurrent ? "true" : "false")
+          .pipe(css(menuItemStyle, ...(language.isCurrent ? [currentMenuItemStyle] : [])))
+          .children([
+            h.span.pipe(css(menuItemLabelStyle)).children([language.name]),
+            ...(language.isCurrent
+              ? [Icons.check({ mode: "outline", size: "sm", tone: "accent" })]
+              : []),
           ]),
-        ]
-      : []),
-    ...languages.map((language) =>
-      h.keyed("a")(
-        language.hreflang,
-        styledAttributes(
-          [
-            h.Href(language.href),
-            h.Hreflang(language.hreflang),
-            h.Lang(language.hreflang),
-            h.AriaCurrent(language.isCurrent ? "true" : "false"),
-          ],
-          menuItemStyle,
-          ...(language.isCurrent ? [currentMenuItemStyle] : []),
-        ),
-        [
-          h.span(styledAttributes([], menuItemLabelStyle), [language.name]),
-          ...(language.isCurrent
-            ? [Icons.check({ mode: "outline", size: "sm", tone: "accent" })]
-            : []),
-        ],
       ),
-    ),
-  ]),
+    ]),
 ]
 
 /** Visitors' way into an account, beside the menu. */
 export const signInButton = <Message>(
   { label, href }: Readonly<{ label: string; href: string }>,
-  h: HtmlBuilder<Message>,
-): Html =>
+  h: Html.H<Message>,
+): View.Content<Message> =>
   AppButton.view({ children: [label], href, tone: "primary", mode: "outline", size: "sm" }, h)
 
-export const header = <Message>(config: HeaderConfig, h: HtmlBuilder<Message>): Html =>
-  h.header(styledAttributes([], appBarStyle), [
-    h.div(styledAttributes([], pageColumnStyle, headerInnerStyle), [
-      h.a(
-        styledAttributes([h.Href(config.homeHref), h.AriaLabel(config.homeLabel)], logoLinkStyle),
-        [Logo.view({ styles: [headerLogoStyle] })],
-      ),
+export const header = <Message>(
+  config: HeaderConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.header.pipe(css(appBarStyle)).children([
+    h.div.pipe(css(pageColumnStyle, headerInnerStyle)).children([
+      h.a
+        .attr("href", String(config.homeHref))
+        .attr("aria-label", String(config.homeLabel))
+        .pipe(css(logoLinkStyle))
+        .children([Logo.view({ styles: [headerLogoStyle] })]),
       config.search,
-      h.div(styledAttributes([], spacerStyle)),
-      h.nav(
-        styledAttributes([h.AriaLabel(config.navigationLabel)], desktopNavigationStyle),
-        navigationLinks(config.navigation, h),
-      ),
+      h.div.pipe(css(spacerStyle)),
+      h.nav
+        .attr("aria-label", String(config.navigationLabel))
+        .pipe(css(desktopNavigationStyle))
+        .children(navigationLinks(config.navigation, h)),
       ...config.trailing,
     ]),
   ])
 
 export const bottomNavigation = <Message>(
   { label, items }: Readonly<{ label: string; items: ReadonlyArray<NavigationItem> }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.nav(styledAttributes([h.AriaLabel(label)], bottomBarStyle), [
-    h.div(
-      styledAttributes([], bottomItemsStyle),
-      items.map((item) =>
-        AppButton.view(
-          {
-            children: [item.icon({ mode: item.isCurrent ? "duotone" : "outline" }), item.label],
-            href: item.href,
-            ariaCurrent: item.isCurrent ? "page" : "false",
-            tone: "accent",
-            mode: "bleed",
-            size: "sm",
-            styles: [item.isCurrent ? bottomCurrentItemStyle : bottomItemStyle],
-          },
-          h,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.nav
+    .attr("aria-label", String(label))
+    .pipe(css(bottomBarStyle))
+    .children([
+      h.div.pipe(css(bottomItemsStyle)).children(
+        items.map((item) =>
+          AppButton.view(
+            {
+              children: [item.icon({ mode: item.isCurrent ? "duotone" : "outline" }), item.label],
+              href: item.href,
+              ariaCurrent: item.isCurrent ? "page" : "false",
+              tone: "accent",
+              mode: "bleed",
+              size: "sm",
+              styles: [item.isCurrent ? bottomCurrentItemStyle : bottomItemStyle],
+            },
+            h,
+          ),
         ),
       ),
-    ),
-  ])
+    ])

@@ -1,13 +1,14 @@
 import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { msg } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { inlineLanguageName } from "../../lib/language"
 import type { Translator } from "../../lib/translations"
 import * as Icons from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { borderWidth, fontSize, fontWeight, radius, space, toneColors } from "../theme"
 
 const badgeStyle = Style.make({
@@ -61,13 +62,17 @@ export const badge = <Message>(
     readerLanguage: SupportedLanguage
     i18n: Translator
   }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const shown = inlineLanguageName(config.contentLanguage, config.readerLanguage)
   const explanation = label(config)
 
-  return h.span(styledAttributes([h.Title(explanation), h.AriaLabel(explanation)], badgeStyle), [
-    Icons.globe({ size: "sm" }),
-    config.i18n._(msg({ message: `In ${shown}`, context: "untranslated content" })),
-  ])
+  return h.span
+    .attr("title", String(explanation))
+    .attr("aria-label", String(explanation))
+    .pipe(css(badgeStyle))
+    .children([
+      Icons.globe({ size: "sm" }),
+      config.i18n._(msg({ message: `In ${shown}`, context: "untranslated content" })),
+    ])
 }

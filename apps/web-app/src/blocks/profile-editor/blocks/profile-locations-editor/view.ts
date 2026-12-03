@@ -1,6 +1,5 @@
 import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { InformationVisibility } from "@gororobas/domain/common/enums"
-import type { WhosOnFirstId } from "@gororobas/domain/common/external-identifiers"
 import {
   type GazetteerPlace,
   gazetteerPlaceLabel,
@@ -10,13 +9,17 @@ import { type ElevationInMeters, ProfileLocationData } from "@gororobas/domain/p
 import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
+import { cssClass } from "@pleat/ui"
+import { Predicate } from "effect"
 import { DateTime, Array as EffectArray, Option } from "effect"
 import * as Length from "effect-units/Length"
-import { AsyncData } from "foldkit"
-import { childAttributes, type Html, type MessageOf } from "foldkit/html"
+import { View } from "effect/ui"
+import { Combobox } from "effect/ui/kit"
 
 import { wikiArticleUrl } from "../../../../app/route"
 import { type LanguageInputs, intlTags } from "../../../../lib/language"
+import { matchLoaded } from "../../../../lib/load-result"
 import { formatPartialDate } from "../../../../lib/partial-dates"
 import { type Translator, translatorFor } from "../../../../lib/translations"
 import { informationVisibilityLabels } from "../../../../lib/vocabulary"
@@ -30,7 +33,6 @@ import * as Icons from "../../../../ui/icons"
 import type { IconConfig } from "../../../../ui/icons"
 import { OptionCards } from "../../../../ui/option-cards"
 import * as PlaceOutline from "../../../../ui/place-outline/view"
-import { styledAttributes, styledClassName } from "../../../../ui/pleat-attributes"
 import { SectionCard } from "../../../../ui/section-card"
 import { focusRingDeclarations } from "../../../../ui/styles/focus-ring"
 import {
@@ -50,13 +52,12 @@ import {
   FREE_TEXT_INPUT_ID,
   ProfileLocationsEditorComposition,
   type ProfileLocationsEditorViewBuilder,
-  PlaceComboboxBinding,
   placeFieldId,
 } from "./composition"
 import { DateField, Message } from "./message"
 import type { Form, FormError, Model } from "./model"
 
-type ViewMessage = MessageOf<ProfileLocationsEditorViewBuilder>
+type ViewMessage = typeof Message.Type
 
 const LocationPlace = ProfileLocationData.fields.place
 
@@ -73,7 +74,9 @@ const monthNames = (language: SupportedLanguage): ReadonlyArray<string> => {
   )
 }
 
-const visibilityIcons: Readonly<Record<InformationVisibility, (config?: IconConfig) => Html>> = {
+const visibilityIcons: Readonly<
+  Record<InformationVisibility, (config?: IconConfig) => View.Content<typeof Message.Type>>
+> = {
   PUBLIC: Icons.globe,
   COMMUNITY: Icons.usersGroup,
   PRIVATE: Icons.lock,
@@ -131,7 +134,7 @@ const status = (text: string, h: ProfileLocationsEditorViewBuilder) =>
       element: "p",
       appearance: "footnote",
       isMuted: true,
-      attributes: [h.Role("status"), h.AriaLive("polite")],
+      attributes: { role: "status", "aria-live": "polite" },
       children: [text],
     },
     h,
@@ -143,7 +146,7 @@ const alert = (text: string, h: ProfileLocationsEditorViewBuilder) =>
       element: "p",
       appearance: "footnote",
       tone: "destructive",
-      attributes: [h.Role("alert")],
+      attributes: { role: "alert" },
       children: [text],
     },
     h,
@@ -318,27 +321,26 @@ const metaChip = (
     label,
     background,
   }: Readonly<{
-    icon: (config?: IconConfig) => Html
+    icon: (config?: IconConfig) => View.Content<typeof Message.Type>
     label: string
     background: "neutral" | "primary" | "accent"
   }>,
   h: ProfileLocationsEditorViewBuilder,
 ) =>
-  h.span(
-    styledAttributes(
-      [],
-      chipStyle({ appearance: "tag" }),
-      metaChipStyle,
-      // Ramp steps, so the gold and sage chips keep dark text in both color modes.
-      background === "neutral"
-        ? Style.make({ backgroundColor: tones.neutral.shade[200], color: toneColors.foreground })
-        : Style.make({
-            backgroundColor: tones[background].ramp[background === "primary" ? 500 : 400],
-            color: tones.neutral.ramp[950],
-          }),
-    ),
-    [icon({ size: "sm" }), label],
-  )
+  h.span
+    .pipe(
+      css(
+        chipStyle({ appearance: "tag" }),
+        metaChipStyle,
+        background === "neutral"
+          ? Style.make({ backgroundColor: tones.neutral.shade[200], color: toneColors.foreground })
+          : Style.make({
+              backgroundColor: tones[background].ramp[background === "primary" ? 500 : 400],
+              color: tones.neutral.ramp[950],
+            }),
+      ),
+    )
+    .children([icon({ size: "sm" }), label])
 
 const visibilityBackground: Readonly<
   Record<InformationVisibility, "neutral" | "primary" | "accent">
@@ -398,7 +400,7 @@ const entryMenu = (
     title: string
   }>,
   h: ProfileLocationsEditorViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const id = `profile-locations-editor-menu-${location.id}`
   const anchor = `--${id}`
   const i18n = translatorFor(language)
@@ -410,61 +412,48 @@ const entryMenu = (
         size: "sm",
         ariaLabel: i18n._(msg`More actions for ${title}`),
         styles: [iconButtonStyle, Style.make({ anchorName: anchor })],
-        attributes: [h.Id(entryMenuButtonId(location.id)), h.Attribute("popovertarget", id)],
+        attributes: { id: String(entryMenuButtonId(location.id)), popovertarget: String(id) },
         children: [Icons.dotsVertical({ size: "sm", styles: [Style.make({ rotate: "90deg" })] })],
       },
       h,
     ),
-    h.div(
-      styledAttributes(
-        [h.Id(id), h.Attribute("popover", "auto")],
-        menuStyle,
-        Style.make({ positionAnchor: anchor }),
-      ),
-      [
+    h.div
+      .id(id)
+      .attr("popover", "auto")
+      .pipe(css(menuStyle, Style.make({ positionAnchor: anchor })))
+      .children([
         ...(LocationPlace.guards.KnownPlace(location.place)
           ? [
-              h.a(
-                styledAttributes(
-                  [
-                    h.Href(
-                      wikiArticleUrl(language, {
-                        kind: "PLACE",
-                        handle: location.place.placeHandle,
-                      }),
-                    ),
-                  ],
-                  menuItemStyle,
-                ),
-                [Icons.mapPoint({ size: "sm" }), i18n._(msg`See the place's page`)],
-              ),
+              h.a
+                .attr(
+                  "href",
+                  String(
+                    wikiArticleUrl(language, {
+                      kind: "PLACE",
+                      handle: location.place.placeHandle,
+                    }),
+                  ),
+                )
+                .pipe(css(menuItemStyle))
+                .children([Icons.mapPoint({ size: "sm" }), i18n._(msg`See the place's page`)]),
             ]
           : []),
-        h.button(
-          styledAttributes(
-            [
-              h.Type("button"),
-              // Closes the menu as the confirmation takes its place.
-              h.Attribute("popovertarget", id),
-              h.Attribute("popovertargetaction", "hide"),
-              h.OnClick(Message.ClickedDeleteLocation({ id: location.id })),
-            ],
-            menuItemStyle,
-            destructiveMenuItemStyle,
-          ),
-          [Icons.trash({ size: "sm" }), i18n._(msg`Remove from the itinerary`)],
-        ),
-      ],
-    ),
+        h.button
+          .attr("type", "button")
+          .attr("popovertarget", String(id))
+          .attr("popovertargetaction", "hide")
+          .on("click", Message.ClickedDeleteLocation({ id: location.id }))
+          .pipe(css(menuItemStyle, destructiveMenuItemStyle))
+          .children([Icons.trash({ size: "sm" }), i18n._(msg`Remove from the itinerary`)]),
+      ]),
   ]
 }
 
 const thumbnail = (
   { place, i18n }: Readonly<{ place: ProfileLocationData["place"]; i18n: Translator }>,
   h: ProfileLocationsEditorViewBuilder,
-): Html =>
-  h.div(
-    styledAttributes([], thumbnailSize, entryThumbnailStyle),
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(thumbnailSize, entryThumbnailStyle)).children(
     LocationPlace.guards.KnownPlace(place) && place.gazetteerPlace !== null
       ? [
           PlaceOutline.view(
@@ -478,12 +467,15 @@ const thumbnail = (
           ),
         ]
       : [
-          h.div(styledAttributes([h.AriaHidden(true)], placeholderThumbnailStyle), [
-            (LocationPlace.guards.FreeText(place) ? Icons.signpost : Icons.mapPoint)({
-              size: "lg",
-              mode: "duotone",
-            }),
-          ]),
+          h.div
+            .attr("aria-hidden", "true")
+            .pipe(css(placeholderThumbnailStyle))
+            .children([
+              (LocationPlace.guards.FreeText(place) ? Icons.signpost : Icons.mapPoint)({
+                size: "lg",
+                mode: "duotone",
+              }),
+            ]),
         ],
   )
 
@@ -509,24 +501,21 @@ const entryView = (
     isConfirmingDelete: boolean
   }>,
   h: ProfileLocationsEditorViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const place = location.place
   const title = entryTitle(place)
   const i18n = translatorFor(language)
   const maybePeriod = Option.fromNullishOr(period({ location, language, i18n }))
   const isOnProfile = isLatest && location.visibility === "PUBLIC"
 
-  return h.article(
-    styledAttributes(
-      [h.AriaLabel(title), ...(isDeleting ? [h.AriaBusy(true)] : [])],
-      surfaceStyle,
-      entryStyle,
-      ...(isDeleting ? [deletingEntryStyle] : []),
-    ),
-    [
+  return h.article
+    .attr("aria-label", title)
+    .attr("aria-busy", isDeleting ? "true" : undefined)
+    .pipe(css(surfaceStyle, entryStyle, isDeleting && deletingEntryStyle))
+    .children([
       thumbnail({ place, i18n }, h),
-      h.div(styledAttributes([], entryBodyStyle), [
-        h.div(styledAttributes([], tightStackStyle), [
+      h.div.pipe(css(entryBodyStyle)).children([
+        h.div.pipe(css(tightStackStyle)).children([
           AppText.view(
             {
               element: "h3",
@@ -541,7 +530,7 @@ const entryView = (
             ? [muted(place.label, h)]
             : []),
         ]),
-        h.div(styledAttributes([], rowStyle), [
+        h.div.pipe(css(rowStyle)).children([
           ...Option.toArray(
             Option.map(maybePeriod, (label) =>
               metaChip({ icon: Icons.calendar, label, background: "neutral" }, h),
@@ -575,7 +564,7 @@ const entryView = (
             ]
           : []),
       ]),
-      h.div(styledAttributes([], entryActionsStyle), [
+      h.div.pipe(css(entryActionsStyle)).children([
         AppButton.view(
           {
             mode: "outline",
@@ -593,47 +582,49 @@ const entryView = (
       ]),
       ...(isConfirmingDelete || isDeleting
         ? [
-            h.div(styledAttributes([h.Role("group")], confirmationStyle), [
-              AppText.view(
-                {
-                  element: "p",
-                  appearance: "footnote",
-                  weight: "medium",
-                  children: [i18n._(msg`Remove this place from your itinerary?`)],
-                },
-                h,
-              ),
-              h.div(styledAttributes([], rowStyle), [
-                AppButton.view(
+            h.div
+              .attr("role", "group")
+              .pipe(css(confirmationStyle))
+              .children([
+                AppText.view(
                   {
-                    mode: "outline",
-                    size: "sm",
-                    isDisabled: isDeleting,
-                    onClick: Message.CancelledDeleteLocation(),
-                    children: [i18n._(msg`Keep`)],
+                    element: "p",
+                    appearance: "footnote",
+                    weight: "medium",
+                    children: [i18n._(msg`Remove this place from your itinerary?`)],
                   },
                   h,
                 ),
-                AppButton.view(
-                  {
-                    size: "sm",
-                    tone: "destructive",
-                    isDisabled: isDeleting,
-                    attributes: [h.Id(CONFIRM_DELETE_BUTTON_ID)],
-                    onClick: Message.ConfirmedDeleteLocation({ id: location.id }),
-                    children: [
-                      Icons.trash({ size: "sm" }),
-                      isDeleting ? i18n._(msg`Removing…`) : i18n._(msg`Remove`),
-                    ],
-                  },
-                  h,
-                ),
+                h.div.pipe(css(rowStyle)).children([
+                  AppButton.view(
+                    {
+                      mode: "outline",
+                      size: "sm",
+                      isDisabled: isDeleting,
+                      onClick: Message.CancelledDeleteLocation(),
+                      children: [i18n._(msg`Keep`)],
+                    },
+                    h,
+                  ),
+                  AppButton.view(
+                    {
+                      size: "sm",
+                      tone: "destructive",
+                      isDisabled: isDeleting,
+                      attributes: { id: String(CONFIRM_DELETE_BUTTON_ID) },
+                      onClick: Message.ConfirmedDeleteLocation({ id: location.id }),
+                      children: [
+                        Icons.trash({ size: "sm" }),
+                        isDeleting ? i18n._(msg`Removing…`) : i18n._(msg`Remove`),
+                      ],
+                    },
+                    h,
+                  ),
+                ]),
               ]),
-            ]),
           ]
         : []),
-    ],
-  )
+    ])
 }
 
 const stop = (
@@ -644,28 +635,27 @@ const stop = (
   }: Readonly<{
     key: string
     isCurrent: boolean
-    content: Html
+    content: View.Content<typeof Message.Type>
   }>,
   h: ProfileLocationsEditorViewBuilder,
-): Html =>
-  h.keyed("li")(key, styledAttributes([], stopStyle), [
-    h.span(
-      styledAttributes(
-        [h.AriaHidden(true)],
-        markerStyle,
-        ...(isCurrent ? [currentMarkerStyle] : []),
-      ),
-    ),
-    content,
-  ])
+): View.Content<typeof Message.Type> =>
+  h.li
+    .key(key)
+    .pipe(css(stopStyle))
+    .children([
+      h.span
+        .attr("aria-hidden", "true")
+        .pipe(css(markerStyle, ...(isCurrent ? [currentMarkerStyle] : []))),
+      content,
+    ])
 
 const timeline = (
   { model, language }: Readonly<{ model: Model; language: SupportedLanguage }>,
   h: ProfileLocationsEditorViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const i18n = translatorFor(language)
 
-  return AsyncData.matchData(model.locations, {
+  return matchLoaded(model.locations, {
     onEmpty: () => [status(i18n._(msg`Loading your places…`), h)],
     onFailure: () => [alert(i18n._(msg`Couldn't load your places. Try again in a moment.`), h)],
     onData: (locations) => timelineEntries({ model, language, locations }, h),
@@ -692,7 +682,7 @@ const timelineEntries = (
     locations: ReadonlyArray<ProfileLocationData>
   }>,
   h: ProfileLocationsEditorViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const maybeEditingId = Option.flatMap(model.maybeForm, (form) => form.maybeEditingId)
   const i18n = translatorFor(language)
 
@@ -705,7 +695,7 @@ const timelineEntries = (
         Option.isSome(model.maybeForm)
           ? []
           : [
-              h.div(styledAttributes([], surfaceStyle, emptyStateStyle), [
+              h.div.pipe(css(surfaceStyle, emptyStateStyle)).children([
                 Icons.signpost({ size: "lg", mode: "duotone", tone: "primary" }),
                 AppText.view(
                   {
@@ -728,43 +718,42 @@ const timelineEntries = (
         const latestId = EffectArray.headNonEmpty(entries).id
 
         return [
-          h.ol(
-            styledAttributes(
-              [h.AriaLabel(i18n._(msg`Your places, from oldest to most recent`))],
-              timelineStyle,
-            ),
-            EffectArray.reverse(entries).map((location) =>
-              stop(
-                {
-                  key: location.id,
-                  isCurrent: location.id === latestId && location.endDate === null,
-                  content: Option.match(
-                    Option.filter(model.maybeForm, () =>
-                      Option.contains(maybeEditingId, location.id),
+          h.ol
+            .attr("aria-label", String(i18n._(msg`Your places, from oldest to most recent`)))
+            .pipe(css(timelineStyle))
+            .children(
+              EffectArray.reverse(entries).map((location) =>
+                stop(
+                  {
+                    key: location.id,
+                    isCurrent: location.id === latestId && location.endDate === null,
+                    content: Option.match(
+                      Option.filter(model.maybeForm, () =>
+                        Option.contains(maybeEditingId, location.id),
+                      ),
+                      {
+                        onNone: () =>
+                          entryView(
+                            {
+                              language,
+                              location,
+                              isLatest: location.id === latestId,
+                              isDeleting: Option.contains(model.maybeDeletingId, location.id),
+                              isConfirmingDelete: Option.contains(
+                                model.maybeConfirmingDeleteId,
+                                location.id,
+                              ),
+                            },
+                            h,
+                          ),
+                        onSome: (form) => formView({ model, form, language }, h),
+                      },
                     ),
-                    {
-                      onNone: () =>
-                        entryView(
-                          {
-                            language,
-                            location,
-                            isLatest: location.id === latestId,
-                            isDeleting: Option.contains(model.maybeDeletingId, location.id),
-                            isConfirmingDelete: Option.contains(
-                              model.maybeConfirmingDeleteId,
-                              location.id,
-                            ),
-                          },
-                          h,
-                        ),
-                      onSome: (form) => formView({ model, form, language }, h),
-                    },
-                  ),
-                },
-                h,
+                  },
+                  h,
+                ),
               ),
             ),
-          ),
         ]
       },
     }),
@@ -796,12 +785,14 @@ const fieldsetStyle = Style.make({
 })
 
 const legend = (text: string, h: ProfileLocationsEditorViewBuilder) =>
-  h.legend(styledAttributes([], Style.make({ padding: 0, marginBlockEnd: space[3] })), [
-    AppText.view(
-      { element: "span", appearance: "regular", weight: "semibold", children: [text] },
-      h,
-    ),
-  ])
+  h.legend
+    .pipe(css(Style.make({ padding: 0, marginBlockEnd: space[3] })))
+    .children([
+      AppText.view(
+        { element: "span", appearance: "regular", weight: "semibold", children: [text] },
+        h,
+      ),
+    ])
 
 const textInput = (
   config: Readonly<{
@@ -818,19 +809,16 @@ const textInput = (
   AppField.view(
     {
       label: config.label,
-      labelAttributes: [h.For(config.id)],
+      labelAttributes: { for: String(config.id) },
       ...(config.description === undefined ? {} : { description: config.description }),
       control: AppInput.view<ViewMessage>(
         {
-          attributes: [
-            h.Id(config.id),
-            h.Value(config.value),
-            h.OnInput(config.onInput),
-            ...(config.placeholder === undefined ? [] : [h.Placeholder(config.placeholder)]),
-            ...(config.maxLength === undefined
-              ? []
-              : [h.Attribute("maxlength", String(config.maxLength))]),
-          ],
+          input: h.input
+            .id(config.id)
+            .value(config.value)
+            .on("input", ({ value }) => config.onInput(value))
+            .attr("placeholder", config.placeholder)
+            .attr("maxlength", String(config.maxLength)),
         },
         h,
       ),
@@ -864,49 +852,51 @@ const dateInputs = (
   }>,
   h: ProfileLocationsEditorViewBuilder,
 ) =>
-  h.div(styledAttributes([h.Role("group"), h.AriaLabel(config.label)], tightStackStyle), [
-    AppText.view(
-      { element: "span", appearance: "footnote", weight: "medium", children: [config.label] },
-      h,
-    ),
-    h.div(styledAttributes([], dateRowStyle), [
-      h.select(
-        styledAttributes(
-          [
-            h.AriaLabel(config.i18n._(msg`Month (${config.label})`)),
-            h.OnChange((value) => Message.UpdatedDate({ field: config.monthField, value })),
-          ],
-          textControlStyle,
-        ),
-        [
-          h.option(
-            [h.Value(""), h.Selected(config.month === "")],
-            [config.i18n._(msg`Month (optional)`)],
-          ),
-          ...monthNames(config.language).map((month, index) =>
-            h.option(
-              [h.Value(String(index + 1)), h.Selected(config.month === String(index + 1))],
-              [month],
-            ),
-          ),
-        ],
-      ),
-      AppInput.view<ViewMessage>(
-        {
-          attributes: [
-            h.AriaLabel(config.i18n._(msg`Year (${config.label})`)),
-            h.Value(config.year),
-            h.Placeholder(config.i18n._(msg`Year`)),
-            h.Attribute("inputmode", "numeric"),
-            h.Attribute("maxlength", "4"),
-            h.Attribute("autocomplete", "off"),
-            h.OnInput((value) => Message.UpdatedDate({ field: config.yearField, value })),
-          ],
-        },
+  h.div
+    .attr("role", "group")
+    .attr("aria-label", String(config.label))
+    .pipe(css(tightStackStyle))
+    .children([
+      AppText.view(
+        { element: "span", appearance: "footnote", weight: "medium", children: [config.label] },
         h,
       ),
-    ]),
-  ])
+      h.div.pipe(css(dateRowStyle)).children([
+        h.select
+          .attr("aria-label", String(config.i18n._(msg`Month (${config.label})`)))
+          .on("change", (event) =>
+            ((value) => Message.UpdatedDate({ field: config.monthField, value }))(event.value),
+          )
+          .pipe(css(textControlStyle))
+          .children([
+            h.option
+              .attr("value", "")
+              .attr("selected", config.month === "" ? "" : undefined)
+              .children([config.i18n._(msg`Month (optional)`)]),
+            ...monthNames(config.language).map((month, index) =>
+              h.option
+                .attr("value", String(index + 1))
+                .attr("selected", config.month === String(index + 1) ? "" : undefined)
+                .children([month]),
+            ),
+          ]),
+        AppInput.view<ViewMessage>(
+          {
+            input: h.input
+              .attr("aria-label", config.i18n._(msg`Year (${config.label})`))
+              .value(config.year)
+              .attr("placeholder", config.i18n._(msg`Year`))
+              .attr("inputmode", "numeric")
+              .attr("maxlength", "4")
+              .attr("autocomplete", "off")
+              .on("input", ({ value }) =>
+                ((value) => Message.UpdatedDate({ field: config.yearField, value }))(value),
+              ),
+          },
+          h,
+        ),
+      ]),
+    ])
 
 const checkboxLabelStyle = Style.make({
   display: "inline-flex",
@@ -931,9 +921,9 @@ const datesFieldset = (
   { form, language, i18n }: FormInputs,
   h: ProfileLocationsEditorViewBuilder,
 ) =>
-  h.fieldset(styledAttributes([], fieldsetStyle), [
+  h.fieldset.pipe(css(fieldsetStyle)).children([
     legend(i18n._(msg`When`), h),
-    h.div(styledAttributes([], datesStyle), [
+    h.div.pipe(css(datesStyle)).children([
       dateInputs(
         {
           language,
@@ -969,16 +959,11 @@ const datesFieldset = (
         appearance: "footnote",
         styles: [checkboxLabelStyle],
         children: [
-          h.input(
-            styledAttributes(
-              [
-                h.Type("checkbox"),
-                h.Checked(form.isOngoing),
-                h.OnClick(Message.ToggledOngoing({ isOngoing: !form.isOngoing })),
-              ],
-              checkboxStyle,
-            ),
-          ),
+          h.input
+            .attr("type", "checkbox")
+            .attr("checked", form.isOngoing ? "" : undefined)
+            .on("click", Message.ToggledOngoing({ isOngoing: !form.isOngoing }))
+            .pipe(css(checkboxStyle)),
           i18n._(msg`I'm still in this place`),
         ],
       },
@@ -990,7 +975,7 @@ const datesFieldset = (
 // VISIBILITY
 
 const visibilityFieldset = ({ form, i18n }: FormInputs, h: ProfileLocationsEditorViewBuilder) =>
-  h.fieldset(styledAttributes([], fieldsetStyle), [
+  h.fieldset.pipe(css(fieldsetStyle)).children([
     legend(i18n._(msg`Who can see it`), h),
     OptionCards.view(
       {
@@ -1013,7 +998,7 @@ const visibilityFieldset = ({ form, i18n }: FormInputs, h: ProfileLocationsEdito
 const comboboxWrapperStyle = Style.make({ position: "relative", inlineSize: "100%" })
 
 const comboboxItemsStyle = Style.make({
-  inlineSize: "var(--button-width)",
+  inlineSize: "var(--anchor-width)",
   maxBlockSize: "18rem",
   overflowY: "auto",
   borderRadius: radius.md,
@@ -1025,7 +1010,7 @@ const comboboxItemsStyle = Style.make({
   outline: "none",
 })
 
-const comboboxItemClassName = styledClassName(
+const comboboxItemClassName = cssClass(
   Style.make({
     display: "grid",
     paddingBlock: space[2],
@@ -1052,8 +1037,8 @@ const previewStyle = Style.make({
 const placeItem = (
   { place, i18n }: Readonly<{ place: GazetteerPlaceSummary; i18n: Translator }>,
   h: ProfileLocationsEditorViewBuilder,
-): Html =>
-  h.div(styledAttributes([], placeItemStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(placeItemStyle)).children([
     AppText.view(
       { element: "span", appearance: "regular", weight: "medium", children: [place.name] },
       h,
@@ -1077,15 +1062,17 @@ const placeItem = (
 const placePreview = (
   { place, form, language, i18n }: FormInputs & Readonly<{ place: GazetteerPlace }>,
   h: ProfileLocationsEditorViewBuilder,
-): Html =>
-  h.div(styledAttributes([], previewStyle), [
-    h.div(styledAttributes([], thumbnailSize), [
-      PlaceOutline.view(
-        { geometry: place.geometry, boundingBox: place.boundingBox, label: place.name, i18n },
-        h,
-      ),
-    ]),
-    h.div(styledAttributes([], tightStackStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(previewStyle)).children([
+    h.div
+      .pipe(css(thumbnailSize))
+      .children([
+        PlaceOutline.view(
+          { geometry: place.geometry, boundingBox: place.boundingBox, label: place.name, i18n },
+          h,
+        ),
+      ]),
+    h.div.pipe(css(tightStackStyle)).children([
       AppText.view(
         {
           element: "p",
@@ -1099,7 +1086,7 @@ const placePreview = (
       muted(i18n._(msg`We only keep this whole place, never your coordinates.`), h),
       ...EffectArray.fromOption(
         Option.map(form.maybeElevation, (elevation) =>
-          h.div(styledAttributes([], rowStyle), [
+          h.div.pipe(css(rowStyle)).children([
             muted(
               i18n._(
                 msg`${formatElevation(elevation, language)} of altitude, from the device. Only you see it.`,
@@ -1124,64 +1111,81 @@ const placePreview = (
 const placeFields = (
   { model, form, language, i18n }: FormInputs & Readonly<{ model: Model }>,
   h: ProfileLocationsEditorViewBuilder,
-): ReadonlyArray<Html> => {
-  const labelOf = (id: WhosOnFirstId) =>
-    Option.match(
-      EffectArray.findFirst(model.searchResults, (place) => place.id === id),
-      {
-        onNone: () =>
-          Option.match(form.maybePlace, { onNone: () => "", onSome: gazetteerPlaceLabel }),
-        onSome: gazetteerPlaceLabel,
-      },
-    )
-
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const deviceMessage = deviceLookupMessages[form.deviceLookup]
 
   return [
-    h.div(styledAttributes([], stackStyle), [
+    h.div.pipe(css(stackStyle)).children([
       AppText.view(
         {
           element: "label",
           appearance: "footnote",
           weight: "medium",
-          attributes: [h.For(placeFieldId("Place"))],
+          attributes: { for: String(placeFieldId("Place")) },
           children: [i18n._(msg`Municipality, state or country`)],
         },
         h,
       ),
-      h.block(
-        PlaceComboboxBinding.embedView({
-          slotId: model.placeCombobox.id,
-          model: model.placeCombobox,
-          viewInputs: {
-            items: model.searchResults.map((place) => place.id),
-            maybeSelectedValue: Option.map(form.maybePlace, (place) => place.id),
-            restingInputValue: Option.match(form.maybePlace, {
-              onNone: () => "",
-              onSome: gazetteerPlaceLabel,
-            }),
-            itemToConfig: (id) => ({
-              className: comboboxItemClassName,
-              content: Option.match(
-                EffectArray.findFirst(model.searchResults, (place) => place.id === id),
-                {
-                  onNone: () => h.span([], [id]),
-                  onSome: (place) => placeItem({ place, i18n }, h),
-                },
-              ),
-            }),
-            itemToValue: (id) => id,
-            itemToDisplayText: labelOf,
-            inputPlaceholder: i18n._(msg`Search by name: Villa de Leyva, Viçosa, Boyacá…`),
-            inputAttributes: childAttributes(styledAttributes([], textControlStyle)),
-            itemsAttributes: childAttributes(styledAttributes([], comboboxItemsStyle)),
-            backdropAttributes: childAttributes(styledAttributes([], comboboxBackdropStyle)),
-            attributes: childAttributes(styledAttributes([], comboboxWrapperStyle)),
-            anchor: { placement: "bottom-start", gap: 4, padding: 8 },
-          },
-        }),
-      ),
-      h.div(styledAttributes([], rowStyle), [
+      Combobox(h, {
+        key: "gazetteer-place",
+        props: {
+          id: placeFieldId("Place"),
+          open: model.isPlaceListOpen,
+          inputValue: model.placeInput,
+          items: model.searchResults.map((place) => ({
+            value: place.id,
+            label: gazetteerPlaceLabel(place),
+          })),
+          value: Option.getOrNull(Option.map(form.maybePlace, (place) => place.id)),
+          filter: "none",
+          sideOffset: 4,
+          collisionPadding: 8,
+        },
+        onEmit: {
+          RequestedOpen: () => Message.ChangedPlaceList({ open: true }),
+          RequestedClose: () => Message.ChangedPlaceList({ open: false }),
+          Picked: ({ value }) =>
+            Message.PickedPlace({ id: Predicate.isString(value) ? value : null }),
+          RequestedInputValue: ({ inputValue }) => Message.UpdatedPlaceInput({ value: inputValue }),
+          Highlighted: () => undefined,
+          Settled: () => undefined,
+        },
+        view: (combobox) =>
+          h.div.pipe(css(comboboxWrapperStyle)).children(
+            combobox
+              .input(h.input)
+              .attr("placeholder", i18n._(msg`Search by name: Villa de Leyva, Viçosa, Boyacá…`))
+              .pipe(css(textControlStyle)),
+            combobox.backdrop(h.div)?.pipe(css(comboboxBackdropStyle)),
+            combobox.positioner(h.div).children(
+              combobox
+                .popup(h.div)
+                .pipe(css(comboboxItemsStyle))
+                .children(
+                  combobox.list(h.div).children(
+                    combobox.items.map((item) =>
+                      combobox
+                        .item({ element: h.div, value: item.value })
+                        .class(comboboxItemClassName)
+                        .children(
+                          Option.match(
+                            EffectArray.findFirst(
+                              model.searchResults,
+                              (place) => place.id === item.value,
+                            ),
+                            {
+                              onNone: () => item.label,
+                              onSome: (place) => placeItem({ place, i18n }, h),
+                            },
+                          ),
+                        ),
+                    ),
+                  ),
+                ),
+            ),
+          ),
+      }),
+      h.div.pipe(css(rowStyle)).children([
         AppButton.view(
           {
             mode: "outline",
@@ -1233,8 +1237,8 @@ const placeFields = (
 const freeTextFields = (
   { form, i18n }: FormInputs,
   h: ProfileLocationsEditorViewBuilder,
-): ReadonlyArray<Html> => [
-  h.div(styledAttributes([], stackStyle), [
+): ReadonlyArray<View.Content<typeof Message.Type>> => [
+  h.div.pipe(css(stackStyle)).children([
     textInput(
       {
         id: FREE_TEXT_INPUT_ID,
@@ -1246,7 +1250,7 @@ const freeTextFields = (
       },
       h,
     ),
-    h.div(styledAttributes([], rowStyle), [
+    h.div.pipe(css(rowStyle)).children([
       AppButton.view(
         {
           mode: "bleed",
@@ -1273,20 +1277,19 @@ const formActionsStyle = Style.make({
 const formView = (
   { model, form, language }: Readonly<{ model: Model; form: Form; language: SupportedLanguage }>,
   h: ProfileLocationsEditorViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const inputs = { form, language, i18n }
   const isEditing = Option.isSome(form.maybeEditingId)
   const title = isEditing ? i18n._(msg`Edit place`) : i18n._(msg`New place in the itinerary`)
 
-  return h.form(
-    styledAttributes(
-      [h.AriaLabel(title), h.OnSubmit(Message.SubmittedForm()), h.Attribute("novalidate", "")],
-      surfaceStyle,
-      formStyle,
-    ),
-    [
-      h.div(styledAttributes([], formHeaderStyle), [
+  return h.form
+    .attr("aria-label", String(title))
+    .on("submit", () => Message.SubmittedForm(), { preventDefault: true })
+    .attr("novalidate", "")
+    .pipe(css(surfaceStyle, formStyle))
+    .children([
+      h.div.pipe(css(formHeaderStyle)).children([
         AppText.view(
           {
             element: "h3",
@@ -1309,18 +1312,20 @@ const formView = (
           h,
         ),
       ]),
-      h.fieldset(styledAttributes([], fieldsetStyle), [
-        legend(i18n._(msg`Where`), h),
-        ...(form.mode === "Place"
-          ? placeFields({ ...inputs, model }, h)
-          : freeTextFields(inputs, h)),
-      ]),
+      h.fieldset
+        .pipe(css(fieldsetStyle))
+        .children([
+          legend(i18n._(msg`Where`), h),
+          ...(form.mode === "Place"
+            ? placeFields({ ...inputs, model }, h)
+            : freeTextFields(inputs, h)),
+        ]),
       datesFieldset(inputs, h),
       visibilityFieldset(inputs, h),
       ...Option.toArray(
         Option.map(form.maybeError, (error) => alert(i18n._(formErrorMessages[error]), h)),
       ),
-      h.div(styledAttributes([], formActionsStyle), [
+      h.div.pipe(css(formActionsStyle)).children([
         AppButton.view(
           {
             mode: "outline",
@@ -1345,8 +1350,7 @@ const formView = (
           h,
         ),
       ]),
-    ],
-  )
+    ])
 }
 
 export type ViewInputs = LanguageInputs
@@ -1366,42 +1370,41 @@ const intro = ({ i18n }: Readonly<{ i18n: Translator }>, h: ProfileLocationsEdit
     h,
   )
 
-export const view = ProfileLocationsEditorComposition.makeView.withInputs<ViewInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, { language }, h) => {
-    const isAdding = Option.exists(model.maybeForm, (form) => Option.isNone(form.maybeEditingId))
-    const i18n = translatorFor(language)
+export const view = ProfileLocationsEditorComposition.view((h, model) => {
+  const { language } = h.props
 
-    return SectionCard.view(
-      {
-        title: i18n._(msg`My geographic itinerary`),
-        icon: Icons.route,
-        headingElement: "h2",
-        tone: "neutral",
-        actions: [
-          AppButton.view(
-            {
-              tone: "primary",
-              size: "sm",
-              isDisabled: isAdding,
-              onClick: Message.ClickedAddLocation(),
-              children: [Icons.addCircle({ size: "sm" }), i18n._(msg`Add place`)],
-            },
-            h,
+  const isAdding = Option.exists(model.maybeForm, (form) => Option.isNone(form.maybeEditingId))
+  const i18n = translatorFor(language)
+
+  return SectionCard.view(
+    {
+      title: i18n._(msg`My geographic itinerary`),
+      icon: Icons.route,
+      headingElement: "h2",
+      tone: "neutral",
+      actions: [
+        AppButton.view(
+          {
+            tone: "primary",
+            size: "sm",
+            isDisabled: isAdding,
+            onClick: Message.ClickedAddLocation(),
+            children: [Icons.addCircle({ size: "sm" }), i18n._(msg`Add place`)],
+          },
+          h,
+        ),
+      ],
+      children: [
+        intro({ i18n }, h),
+        ...EffectArray.fromOption(
+          Option.map(
+            Option.filter(model.maybeForm, (form) => Option.isNone(form.maybeEditingId)),
+            (form) => formView({ model, form, language }, h),
           ),
-        ],
-        children: [
-          intro({ i18n }, h),
-          ...EffectArray.fromOption(
-            Option.map(
-              Option.filter(model.maybeForm, (form) => Option.isNone(form.maybeEditingId)),
-              (form) => formView({ model, form, language }, h),
-            ),
-          ),
-          h.div(styledAttributes([], stackStyle), timeline({ model, language }, h)),
-        ],
-      },
-      h,
-    )
-  },
-)
+        ),
+        h.div.pipe(css(stackStyle)).children(timeline({ model, language }, h)),
+      ],
+    },
+    h,
+  )
+})

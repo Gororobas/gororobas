@@ -6,12 +6,12 @@ import { ProfileBookmark, ProfileWikiContribution } from "@gororobas/domain/prof
 import { ApiPublicationCardData } from "@gororobas/domain/publications/domain"
 import { WikiArticleKind } from "@gororobas/domain/wiki/domain"
 import { Schema } from "effect"
-import { AsyncData } from "foldkit"
+import { AsyncResult } from "effect/reactivity"
 
 import { ClientFailure } from "../../lib/client-failure"
-import { PopoverDrawerBlock } from "../../ui/popover-drawer"
+import { OpenOverlay } from "../../ui/popover-drawer/state"
 
-export const PageResult = AsyncData.Schema(ProfilePageData, ClientFailure)
+export const PageResult = AsyncResult.Schema({ success: ProfilePageData, error: ClientFailure })
 
 /**
  * A collection loaded a page at a time, as readers scroll to its end. `Refreshing` while the next
@@ -22,15 +22,15 @@ const pagedResults = <
 >(
   item: Item,
 ) =>
-  AsyncData.Schema(
-    Schema.Struct({
+  AsyncResult.Schema({
+    success: Schema.Struct({
       items: Schema.Array(item),
       loadedPageCount: Schema.Int,
       /** A full page may have more after it; a shorter one is the last. */
       hasMore: Schema.Boolean,
     }),
-    ClientFailure,
-  )
+    error: ClientFailure,
+  })
 
 export const PublicationResults = pagedResults(ApiPublicationCardData)
 export const PhotoResults = pagedResults(CreditedMediaAssetRow)
@@ -42,21 +42,21 @@ export const Collection = Schema.Literals(["Publications", "Photos", "Contributi
 export type Collection = typeof Collection.Type
 
 export const Model = Schema.Struct({
+  overlay: OpenOverlay,
   handle: Handle,
-  pageAsyncData: PageResult.schema,
+  pageAsyncData: PageResult,
   /** Loads once the page has, as publications are found by the profile's ID. */
-  publicationsAsyncData: PublicationResults.schema,
-  photosAsyncData: PhotoResults.schema,
-  contributionsAsyncData: ContributionResults.schema,
+  publicationsAsyncData: PublicationResults,
+  photosAsyncData: PhotoResults,
+  contributionsAsyncData: ContributionResults,
   /** Idle while the reader may not see what the profile saved. */
-  bookmarksAsyncData: BookmarkResults.schema,
+  bookmarksAsyncData: BookmarkResults,
   maybePublicationKindFilter: Schema.Option(PublicationKind),
   maybeBookmarkStateFilter: Schema.Option(BookmarkState),
   maybeBookmarkKindFilter: Schema.Option(WikiArticleKind),
   /** The photo gallery lays photos out in JavaScript, so it follows the viewport's width. */
   photoColumnCount: Schema.Int,
   /** One per photo shown, crediting who took it; created as photos load. */
-  photoCredits: Schema.Array(PopoverDrawerBlock.Model),
 })
 
 export type Model = typeof Model.Type

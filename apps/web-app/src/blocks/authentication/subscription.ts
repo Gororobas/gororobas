@@ -1,56 +1,45 @@
+import { Effect } from "effect"
 import { Stream } from "effect"
+import { Subscription } from "effect/ui"
 
 import { SessionAccess, sessionStorageKey } from "../../session-access"
-import { AuthenticationBlock } from "./definition"
+import { AuthenticationDefinition } from "./definition"
 import { Message } from "./message"
 
-export const subscriptions = AuthenticationBlock.makeSubscriptions((entry) => ({
-  session: entry(
+export const subscriptions = AuthenticationDefinition.subscriptions(() => [
+  Subscription.make(
     "WatchSessionAccess",
-    {},
-    {
-      messages: [Message.ChangedSessionAccess],
-      modelToDependencies: () => ({}),
-      handler: function* () {
+    Stream.unwrap(
+      Effect.gen(function* () {
         const access = yield* SessionAccess
-        return () =>
-          access.changes.pipe(Stream.map((state) => Message.ChangedSessionAccess({ state })))
-      },
-    },
+
+        return access.changes.pipe(Stream.map((state) => Message.ChangedSessionAccess({ state })))
+      }),
+    ),
   ),
-  accountSwitches: entry(
+  Subscription.make(
     "WatchAccountSwitches",
-    {},
-    {
-      messages: [Message.SwitchedAccount],
-      modelToDependencies: () => ({}),
-      handler: function* () {
+    Stream.unwrap(
+      Effect.gen(function* () {
         const access = yield* SessionAccess
-        return () => access.switchedAccounts.pipe(Stream.map(() => Message.SwitchedAccount()))
-      },
-    },
+
+        return access.switchedAccounts.pipe(Stream.map(() => Message.SwitchedAccount()))
+      }),
+    ),
   ),
-  connection: entry(
+  Subscription.make(
     "WatchConnection",
-    {},
-    {
-      messages: [Message.ChangedConnection],
-      modelToDependencies: () => ({}),
-      handler: function* () {
-        return () =>
-          Stream.merge(
-            Stream.fromEventListener(window, "online"),
-            Stream.fromEventListener(window, "offline"),
-          ).pipe(
-            Stream.merge(
-              Stream.fromEventListener<StorageEvent>(window, "storage").pipe(
-                Stream.filter((event) => event.key === sessionStorageKey || event.key === null),
-              ),
-            ),
-            Stream.merge(Stream.fromEventListener(window, "focus")),
-            Stream.map(() => Message.ChangedConnection()),
-          )
-      },
-    },
+    Stream.merge(
+      Stream.fromEventListener(window, "online"),
+      Stream.fromEventListener(window, "offline"),
+    ).pipe(
+      Stream.merge(
+        Stream.fromEventListener<StorageEvent>(window, "storage").pipe(
+          Stream.filter((event) => event.key === sessionStorageKey || event.key === null),
+        ),
+      ),
+      Stream.merge(Stream.fromEventListener(window, "focus")),
+      Stream.map(() => Message.ChangedConnection()),
+    ),
   ),
-}))
+])

@@ -1,8 +1,9 @@
 import { Style } from "@pleat/core"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppButton } from "../app-button"
-import { styledAttributes } from "../pleat-attributes"
 import { overflowFadeStyle } from "../styles/overflow-fade"
 import { breakpoint, space, toneColors, tones } from "../theme"
 
@@ -51,8 +52,8 @@ export type Choice<Message> = Readonly<
 /** Picks one of a few exclusive options: the chosen one in the primary tone, the rest neutral. */
 export const choices = <Message>(
   { options }: Readonly<{ options: ReadonlyArray<Choice<Message>> }>,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> =>
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message>> =>
   options.map((option) =>
     AppButton.view(
       {
@@ -61,7 +62,7 @@ export const choices = <Message>(
           ? { href: option.href, ariaCurrent: option.isSelected ? "true" : "false" }
           : {
               onClick: option.onClick,
-              attributes: [h.AriaPressed(String(option.isSelected))],
+              attributes: { "aria-pressed": String(String(option.isSelected)) },
             }),
         tone: option.isSelected ? "primary" : "neutral",
         mode: "faded",
@@ -82,13 +83,13 @@ export const view = <Message>(
   }: Readonly<{
     label: string
     options: ReadonlyArray<Choice<Message>>
-    leading?: ReadonlyArray<Html>
-    trailing?: ReadonlyArray<Html>
+    leading?: ReadonlyArray<View.Content<Message>>
+    trailing?: ReadonlyArray<View.Content<Message>>
   }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(styledAttributes([h.Role("group"), h.AriaLabel(label)], choiceRowStyle), [
-    ...leading,
-    ...choices({ options }, h),
-    ...trailing,
-  ])
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .attr("role", "group")
+    .attr("aria-label", String(label))
+    .pipe(css(choiceRowStyle))
+    .children([...leading, ...choices({ options }, h), ...trailing])

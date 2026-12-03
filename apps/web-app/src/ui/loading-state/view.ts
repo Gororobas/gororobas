@@ -1,8 +1,9 @@
 import { Global, Recipe, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Match } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
-import { styledAttributes } from "../pleat-attributes"
 import { pageColumnStyle } from "../styles/page-column"
 import { borderWidth, breakpoint, radius, space, toneColors, tones } from "../theme"
 import { visuallyHiddenStyle } from "../visually-hidden"
@@ -62,65 +63,66 @@ const gridStyle = Style.make({
 
 export type LoadingShape = "lines" | "rows" | "tiles"
 
-export type BoneShape = NonNullable<Parameters<typeof boneStyle>[0]["shape"]>
+export type BoneShape = NonNullable<NonNullable<Parameters<typeof boneStyle>[0]>["shape"]>
 
-export type LoadingStateConfig = Readonly<{
+export type LoadingStateConfig<Message = never> = Readonly<{
   /** Announced to assistive technology, such as "Loading posts". */
   label: string
 }> &
   (
     | Readonly<{ shape: LoadingShape; count?: number }>
     /** A component's own skeleton, such as publication cards', laid out as the real ones are. */
-    | Readonly<{ skeleton: Html }>
+    | Readonly<{ skeleton: View.Content<Message> }>
   )
 
 /** One placeholder, for components to draw skeletons shaped like themselves. */
 export const bone = <Message>(
   { shape, styles = [] }: Readonly<{ shape: BoneShape; styles?: ReadonlyArray<Style.Style> }>,
-  h: HtmlBuilder<Message>,
-) => h.div(styledAttributes([], boneStyle({ shape }), ...styles))
+  h: Html.H<Message>,
+) => h.div.pipe(css(boneStyle({ shape }), ...styles))
 
 /** Generic placeholders of a shape, unannounced, for skeletons that compose them. */
 export const bones = <Message>(
   { shape, count }: Readonly<{ shape: LoadingShape; count: number }>,
-  h: HtmlBuilder<Message>,
-): Html => {
-  const repeated = (render: () => Html) => EffectArray.makeBy(count, render)
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const repeated = (render: () => View.Content<Message>) => EffectArray.makeBy(count, render)
 
   return Match.value(shape).pipe(
-    Match.withReturnType<Html>(),
+    Match.withReturnType<View.Content<Message>>(),
     Match.when("lines", () =>
-      h.div(styledAttributes([], stackStyle), [
-        ...repeated(() => bone({ shape: "line" }, h)),
-        bone({ shape: "shortLine" }, h),
-      ]),
+      h.div
+        .pipe(css(stackStyle))
+        .children([...repeated(() => bone({ shape: "line" }, h)), bone({ shape: "shortLine" }, h)]),
     ),
     Match.when("rows", () =>
-      h.div(
-        styledAttributes([], stackStyle),
-        repeated(() =>
-          h.div(styledAttributes([], rowStyle), [
-            bone({ shape: "avatar" }, h),
-            h.div(styledAttributes([], rowTextStyle), [
-              bone({ shape: "line" }, h),
-              bone({ shape: "shortLine" }, h),
-            ]),
-          ]),
+      h.div
+        .pipe(css(stackStyle))
+        .children(
+          repeated(() =>
+            h.div
+              .pipe(css(rowStyle))
+              .children([
+                bone({ shape: "avatar" }, h),
+                h.div
+                  .pipe(css(rowTextStyle))
+                  .children([bone({ shape: "line" }, h), bone({ shape: "shortLine" }, h)]),
+              ]),
+          ),
         ),
-      ),
     ),
     Match.when("tiles", () =>
-      h.div(
-        styledAttributes([], gridStyle),
-        repeated(() => bone({ shape: "tile" }, h)),
-      ),
+      h.div.pipe(css(gridStyle)).children(repeated(() => bone({ shape: "tile" }, h))),
     ),
     Match.exhaustive,
   )
 }
 
 /** Placeholders shaped like the content on its way, announced once as loading. */
-export const view = <Message>(config: LoadingStateConfig, h: HtmlBuilder<Message>): Html =>
+export const view = <Message>(
+  config: LoadingStateConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
   announced(
     {
       label: config.label,
@@ -134,16 +136,16 @@ export const view = <Message>(config: LoadingStateConfig, h: HtmlBuilder<Message
   )
 
 const announced = <Message>(
-  { label, children }: Readonly<{ label: string; children: ReadonlyArray<Html> }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    [h.Role("status"), h.AriaBusy(true)],
-    [
-      h.span(styledAttributes([], visuallyHiddenStyle), [label]),
-      h.div([h.AriaHidden(true)], children),
-    ],
-  )
+  { label, children }: Readonly<{ label: string; children: ReadonlyArray<View.Content<Message>> }>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .attr("role", "status")
+    .attr("aria-busy", "true")
+    .children([
+      h.span.pipe(css(visuallyHiddenStyle)).children([label]),
+      h.div.attr("aria-hidden", "true").children(children),
+    ])
 
 // PAGE: the anatomy article and profile pages share, so their content lands where it's drawn.
 
@@ -199,7 +201,12 @@ const cardStyle = Style.make({
 })
 
 const cardHeadingStyle = Style.make({ display: "flex", alignItems: "center", gap: space[2] })
-const featureStyle = Style.make({ aspectRatio: "4 / 3", maxBlockSize: "24rem", inlineSize: "100%" })
+
+const featureStyle = Style.make({
+  aspectRatio: "4 / 3",
+  maxBlockSize: "24rem",
+  inlineSize: "100%",
+})
 
 /** Hidden on small screens, where the sidebar would only push the main content down. */
 const sidebarStyle = Style.make({ display: "none" }).pipe(
@@ -208,16 +215,17 @@ const sidebarStyle = Style.make({ display: "none" }).pipe(
 
 /** A `SectionCard` on its way: its heading, then `children`. */
 export const sectionCard = <Message>(
-  children: ReadonlyArray<Html>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(styledAttributes([], cardStyle), [
-    h.div(styledAttributes([], cardHeadingStyle), [
-      bone({ shape: "icon" }, h),
-      bone({ shape: "heading" }, h),
-    ]),
-    ...children,
-  ])
+  children: ReadonlyArray<View.Content<Message>>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .pipe(css(cardStyle))
+    .children([
+      h.div
+        .pipe(css(cardHeadingStyle))
+        .children([bone({ shape: "icon" }, h), bone({ shape: "heading" }, h)]),
+      ...children,
+    ])
 
 /**
  * A whole page on its way, drawn as article and profile pages are: a header band with the page's
@@ -232,53 +240,60 @@ export const page = <Message>(
     /** Articles have square photos; profiles round ones. */
     media: "square" | "round"
   }>,
-  h: HtmlBuilder<Message>,
-): Html =>
+  h: Html.H<Message>,
+): View.Content<Message> =>
   announced(
     {
       label,
       children: [
-        h.div(styledAttributes([], headerBandStyle), [
-          h.div(styledAttributes([], pageColumnStyle, headerStyle), [
-            h.div(styledAttributes([], identityStyle), [
-              bone({ shape: "media", styles: media === "round" ? [avatarStyle] : [] }, h),
-              h.div(styledAttributes([], identityTextStyle), [
-                bone({ shape: "title" }, h),
-                bone({ shape: "shortLine" }, h),
+        h.div
+          .pipe(css(headerBandStyle))
+          .children([
+            h.div
+              .pipe(css(pageColumnStyle, headerStyle))
+              .children([
+                h.div
+                  .pipe(css(identityStyle))
+                  .children([
+                    bone({ shape: "media", styles: media === "round" ? [avatarStyle] : [] }, h),
+                    h.div
+                      .pipe(css(identityTextStyle))
+                      .children([bone({ shape: "title" }, h), bone({ shape: "shortLine" }, h)]),
+                  ]),
+                h.div
+                  .pipe(css(tabsStyle))
+                  .children(EffectArray.makeBy(4, () => bone({ shape: "pill" }, h))),
               ]),
+          ]),
+        h.div.pipe(css(pageColumnStyle, bodyStyle)).children([
+          h.div
+            .pipe(css(columnStyle))
+            .children([
+              sectionCard([bone({ shape: "tile", styles: [featureStyle] }, h)], h),
+              sectionCard(
+                [
+                  bone({ shape: "line" }, h),
+                  bone({ shape: "line" }, h),
+                  bone({ shape: "shortLine" }, h),
+                ],
+                h,
+              ),
             ]),
-            h.div(
-              styledAttributes([], tabsStyle),
-              EffectArray.makeBy(4, () => bone({ shape: "pill" }, h)),
-            ),
-          ]),
-        ]),
-        h.div(styledAttributes([], pageColumnStyle, bodyStyle), [
-          h.div(styledAttributes([], columnStyle), [
-            sectionCard([bone({ shape: "tile", styles: [featureStyle] }, h)], h),
-            sectionCard(
-              [
-                bone({ shape: "line" }, h),
-                bone({ shape: "line" }, h),
-                bone({ shape: "shortLine" }, h),
-              ],
-              h,
-            ),
-          ]),
-          h.div(styledAttributes([], sidebarStyle), [
+          h.div.pipe(css(sidebarStyle)).children([
             bone(
               { shape: "pill", styles: [Style.make({ inlineSize: "100%", blockSize: "3rem" })] },
               h,
             ),
             sectionCard(
               EffectArray.makeBy(2, () =>
-                h.div(styledAttributes([], rowStyle), [
-                  bone({ shape: "avatar" }, h),
-                  h.div(styledAttributes([], rowTextStyle), [
-                    bone({ shape: "line" }, h),
-                    bone({ shape: "shortLine" }, h),
+                h.div
+                  .pipe(css(rowStyle))
+                  .children([
+                    bone({ shape: "avatar" }, h),
+                    h.div
+                      .pipe(css(rowTextStyle))
+                      .children([bone({ shape: "line" }, h), bone({ shape: "shortLine" }, h)]),
                   ]),
-                ]),
               ),
               h,
             ),

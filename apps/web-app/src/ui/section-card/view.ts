@@ -1,10 +1,11 @@
 import { Style, When } from "@pleat/core"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppText } from "../app-text"
 import * as Icons from "../icons"
 import type { IconConfig } from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import {
   borderWidth,
@@ -87,12 +88,12 @@ const footerLinkStyle = Style.make({
   Style.when(When.focusVisible, focusRingDeclarations),
 )
 
-export type SectionCardConfig = Readonly<{
+export type SectionCardConfig<Message = never> = Readonly<{
   title: string
-  icon: (config?: IconConfig) => Html
+  icon: (config?: IconConfig) => View.Content<Message>
   /** Controls beside the title, such as "Edit page". */
-  actions?: ReadonlyArray<Html>
-  children: ReadonlyArray<Html>
+  actions?: ReadonlyArray<View.Content<Message>>
+  children: ReadonlyArray<View.Content<Message>>
   footerLink?: Readonly<{ label: string; href: string }>
   /** Drops the card surface when the section is the whole page. */
   isBare?: boolean
@@ -102,15 +103,22 @@ export type SectionCardConfig = Readonly<{
 }>
 
 /** A titled group of content, such as one kind of search result or one part of an article. */
-export const view = <Message>(config: SectionCardConfig, h: HtmlBuilder<Message>): Html =>
-  h.section(
-    styledAttributes(
-      [h.AriaLabel(config.title)],
-      ...(config.isBare === true ? [bareStyle] : [toneStyle(config.tone ?? "primary"), cardStyle]),
-    ),
-    [
-      h.div(styledAttributes([], headingRowStyle), [
-        h.div(styledAttributes([], headingStyle), [
+export const view = <Message>(
+  config: SectionCardConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.section
+    .attr("aria-label", String(config.title))
+    .pipe(
+      css(
+        ...(config.isBare === true
+          ? [bareStyle]
+          : [toneStyle(config.tone ?? "primary"), cardStyle]),
+      ),
+    )
+    .children([
+      h.div.pipe(css(headingRowStyle)).children([
+        h.div.pipe(css(headingStyle)).children([
           config.icon({ size: "lg", tone: "accent", mode: "duotone" }),
           AppText.view(
             {
@@ -130,12 +138,11 @@ export const view = <Message>(config: SectionCardConfig, h: HtmlBuilder<Message>
       ...(config.footerLink === undefined
         ? []
         : [
-            h.div(styledAttributes([], footerStyle), [
-              h.a(styledAttributes([h.Href(config.footerLink.href)], footerLinkStyle), [
-                config.footerLink.label,
-                Icons.arrowRight({ size: "sm" }),
-              ]),
+            h.div.pipe(css(footerStyle)).children([
+              h.a
+                .attr("href", String(config.footerLink.href))
+                .pipe(css(footerLinkStyle))
+                .children([config.footerLink.label, Icons.arrowRight({ size: "sm" })]),
             ]),
           ]),
-    ],
-  )
+    ])

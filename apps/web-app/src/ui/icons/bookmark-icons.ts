@@ -1,11 +1,11 @@
 import type { BookmarkState } from "@gororobas/domain/common/enums"
 import type { WikiArticleKind } from "@gororobas/domain/wiki/domain"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import * as Icons from "./index"
 import type { IconConfig } from "./reicon-generator"
 
-type Icon = (config?: IconConfig) => Html
+type Icon = (config?: IconConfig) => View.Content<never>
 
 /** What being in the middle of it looks like for each kind: planting, reading, watching… */
 const activeIcons: Readonly<Record<WikiArticleKind, Icon>> = {

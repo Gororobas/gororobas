@@ -12,33 +12,42 @@ import {
   WikiChildPlacesPage,
 } from "@gororobas/domain/wiki/domain"
 import { Schema } from "effect"
-import { AsyncData } from "foldkit"
-import { defineTaggedUnion } from "foldkit/schema"
+import { AsyncResult } from "effect/reactivity"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../lib/client-failure"
 import { ViewerBookmarks } from "../../lib/viewer-bookmarks"
-import { PopoverDrawerBlock } from "../../ui/popover-drawer"
+import { OpenOverlay } from "../../ui/popover-drawer/state"
 
-export const PageResult = AsyncData.Schema(WikiArticleQueriedPageData, ClientFailure)
-export const RelatedResults = AsyncData.Schema(Schema.Array(RelatedWikiArticle), ClientFailure)
-export const BookmarkerResults = AsyncData.Schema(
-  Schema.Array(WikiArticleBookmarker),
-  ClientFailure,
-)
-export const ContributorResults = AsyncData.Schema(
-  Schema.Array(WikiArticleContributor),
-  ClientFailure,
-)
-export const CultivarResults = AsyncData.Schema(
-  Schema.Array(WikiArticleQueriedCardData),
-  ClientFailure,
-)
+export const PageResult = AsyncResult.Schema({
+  success: WikiArticleQueriedPageData,
+  error: ClientFailure,
+})
+export const RelatedResults = AsyncResult.Schema({
+  success: Schema.Array(RelatedWikiArticle),
+  error: ClientFailure,
+})
+export const BookmarkerResults = AsyncResult.Schema({
+  success: Schema.Array(WikiArticleBookmarker),
+  error: ClientFailure,
+})
+export const ContributorResults = AsyncResult.Schema({
+  success: Schema.Array(WikiArticleContributor),
+  error: ClientFailure,
+})
+export const CultivarResults = AsyncResult.Schema({
+  success: Schema.Array(WikiArticleQueriedCardData),
+  error: ClientFailure,
+})
 /** The places inside a place, as many pages of them as the reader asked for. */
-export const ChildPlaceResults = AsyncData.Schema(WikiChildPlacesPage, ClientFailure)
-export const PublicationResults = AsyncData.Schema(
-  Schema.Array(ApiPublicationCardData),
-  ClientFailure,
-)
+export const ChildPlaceResults = AsyncResult.Schema({
+  success: WikiChildPlacesPage,
+  error: ClientFailure,
+})
+export const PublicationResults = AsyncResult.Schema({
+  success: Schema.Array(ApiPublicationCardData),
+  error: ClientFailure,
+})
 
 /** Sections showing provider data, each crediting its provider. */
 export const AttributedSection = Schema.Literals(["Editions"])
@@ -50,29 +59,27 @@ export const attributedSectionProviders: Readonly<
   Editions: "GOOGLE_BOOKS",
 }
 
-export const BookmarkSaving = defineTaggedUnion({
+export const BookmarkSaving = UiSchema.TaggedEnum({
   Idle: {},
   Saving: {},
   Failed: { error: Schema.String },
 })
 
 export const Model = Schema.Struct({
+  overlay: OpenOverlay,
   lookup: WikiArticleLookup,
-  pageAsyncData: PageResult.schema,
-  relatedAsyncData: RelatedResults.schema,
-  bookmarkersAsyncData: BookmarkerResults.schema,
-  contributorsAsyncData: ContributorResults.schema,
+  pageAsyncData: PageResult,
+  relatedAsyncData: RelatedResults,
+  bookmarkersAsyncData: BookmarkerResults,
+  contributorsAsyncData: ContributorResults,
   /** Plants only; other kinds start with none. */
-  cultivarsAsyncData: CultivarResults.schema,
+  cultivarsAsyncData: CultivarResults,
   /** Places only; other kinds start with none. */
-  childPlacesAsyncData: ChildPlaceResults.schema,
-  publicationsAsyncData: PublicationResults.schema,
+  childPlacesAsyncData: ChildPlaceResults,
+  publicationsAsyncData: PublicationResults,
   /** Credits for each section of provider data, then for each photo once the page has loaded. */
-  attributions: Schema.Array(PopoverDrawerBlock.Model),
   viewerBookmarks: ViewerBookmarks,
   bookmarkSaving: BookmarkSaving,
-  bookmarkPicker: PopoverDrawerBlock.Model,
-  classification: PopoverDrawerBlock.Model,
   maybeBookmarkerFilter: Schema.Option(BookmarkState),
   maybeRelatedKindFilter: Schema.Option(WikiArticleKind),
   maybePhotoCategoryFilter: Schema.Option(Schema.String),

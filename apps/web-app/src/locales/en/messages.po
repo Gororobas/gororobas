@@ -938,6 +938,7 @@ msgid "Global Biodiversity Information Facility, an open network of biodiversity
 msgstr "Global Biodiversity Information Facility, an open network of biodiversity data. Its classification follows the Catalogue of Life, and each photo keeps its own license and authorship."
 
 #: src/app/view.ts
+#: src/blocks/search/view.ts
 msgid "Gororobas: home"
 msgstr "Gororobas: home"
 
@@ -1406,6 +1407,7 @@ msgid "Machinery"
 msgstr "Machinery"
 
 #: src/app/view.ts
+#: src/blocks/search/view.ts
 msgid "Main navigation"
 msgstr "Main navigation"
 

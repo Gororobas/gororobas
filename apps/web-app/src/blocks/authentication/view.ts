@@ -1,8 +1,9 @@
 import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Option } from "effect"
-import type { Attribute, Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { profileEditorUrl } from "../../app/route"
 import type { LanguageInputs } from "../../lib/language"
@@ -14,7 +15,6 @@ import { AppInput } from "../../ui/app-input"
 import { AppText } from "../../ui/app-text"
 import * as Icons from "../../ui/icons"
 import type { IconConfig } from "../../ui/icons"
-import { styledAttributes } from "../../ui/pleat-attributes"
 import {
   borderWidth,
   breakpoint,
@@ -68,15 +68,23 @@ const heading = (text: string, h: AuthenticationViewBuilder) =>
   )
 
 const intro = (
-  { title, children }: Readonly<{ title: string; children: ReadonlyArray<Html | string> }>,
+  {
+    title,
+    children,
+  }: Readonly<{
+    title: string
+    children: ReadonlyArray<View.Content<typeof Message.Type> | string>
+  }>,
   h: AuthenticationViewBuilder,
 ) =>
-  h.div(styledAttributes([], introStyle), [
-    heading(title, h),
-    AppText.view({ element: "p", isMuted: true, children }, h),
-  ])
+  h.div
+    .pipe(css(introStyle))
+    .children([heading(title, h), AppText.view({ element: "p", isMuted: true, children }, h)])
 
-const status = (text: string | null, h: AuthenticationViewBuilder): ReadonlyArray<Html> =>
+const status = (
+  text: string | null,
+  h: AuthenticationViewBuilder,
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   text === null
     ? []
     : [
@@ -84,7 +92,7 @@ const status = (text: string | null, h: AuthenticationViewBuilder): ReadonlyArra
           {
             element: "p",
             appearance: "footnote",
-            attributes: [h.Role("status"), h.Attribute("aria-live", "polite")],
+            attributes: { role: "status", "aria-live": "polite" },
             children: [text],
           },
           h,
@@ -96,7 +104,7 @@ const textField = (
     id: string
     label: string
     value: string
-    attributes: ReadonlyArray<Attribute<typeof Message.Type>>
+    attributes: Readonly<Record<string, string | undefined>>
     onInput: (value: string) => typeof Message.Type
     error: string | null
     description?: string
@@ -107,18 +115,17 @@ const textField = (
   AppField.view(
     {
       label: config.label,
-      labelAttributes: [h.For(config.id)],
+      labelAttributes: { for: String(config.id) },
       error: Option.fromNullishOr(config.error),
       ...(config.description === undefined ? {} : { description: config.description }),
       control: AppInput.view(
         {
-          attributes: [
-            h.Id(config.id),
-            h.Value(config.value),
-            h.Required(true),
-            h.OnInput(config.onInput),
-            ...config.attributes,
-          ],
+          input: h.input
+            .id(config.id)
+            .value(config.value)
+            .attr("required", "")
+            .on("input", (event) => config.onInput(event.value))
+            .attrs(config.attributes),
           ...(config.styles === undefined ? {} : { styles: config.styles }),
         },
         h,
@@ -184,7 +191,10 @@ const privacyStyle = Style.make({
 })
 
 const benefits: ReadonlyArray<
-  Readonly<{ icon: (config?: IconConfig) => Html; text: MessageDescriptor }>
+  Readonly<{
+    icon: (config?: IconConfig) => View.Content<typeof Message.Type>
+    text: MessageDescriptor
+  }>
 > = [
   { icon: Icons.bookmark, text: msg`Save plants, books and ideas to come back to` },
   { icon: Icons.route, text: msg`Share where you grow, and see who grows nearby` },
@@ -192,43 +202,55 @@ const benefits: ReadonlyArray<
   { icon: Icons.message, text: msg`Publish and talk with people who practice agroecology` },
 ]
 
-const whyAnAccount = (i18n: Translator, h: AuthenticationViewBuilder): Html =>
-  h.aside(styledAttributes([h.AriaLabel(i18n._(msg`Why create an account`))], asideStyle), [
-    AppText.view(
-      {
-        element: "h2",
-        appearance: "regular",
-        weight: "semibold",
-        children: [i18n._(msg`With an account, you can`)],
-      },
-      h,
-    ),
-    h.ul(
-      styledAttributes([], benefitListStyle),
-      benefits.map(({ icon, text }) =>
-        h.li(styledAttributes([], benefitStyle), [
-          icon({ size: "md", tone: "primary" }),
-          AppText.view({ element: "span", appearance: "footnote", children: [i18n._(text)] }, h),
-        ]),
-      ),
-    ),
-    h.div(styledAttributes([], privacyStyle), [
-      Icons.lock({ size: "sm" }),
+const whyAnAccount = (
+  i18n: Translator,
+  h: AuthenticationViewBuilder,
+): View.Content<typeof Message.Type> =>
+  h.aside
+    .attr("aria-label", String(i18n._(msg`Why create an account`)))
+    .pipe(css(asideStyle))
+    .children([
       AppText.view(
         {
-          element: "p",
-          appearance: "caption",
-          lineHeight: "relaxed",
-          children: [
-            i18n._(
-              msg`No passwords. Your email is only used to sign you in and to send you what you ask for. It never shows on your profile, and we never share or sell it.`,
-            ),
-          ],
+          element: "h2",
+          appearance: "regular",
+          weight: "semibold",
+          children: [i18n._(msg`With an account, you can`)],
         },
         h,
       ),
-    ]),
-  ])
+      h.ul
+        .pipe(css(benefitListStyle))
+        .children(
+          benefits.map(({ icon, text }) =>
+            h.li
+              .pipe(css(benefitStyle))
+              .children([
+                icon({ size: "md", tone: "primary" }),
+                AppText.view(
+                  { element: "span", appearance: "footnote", children: [i18n._(text)] },
+                  h,
+                ),
+              ]),
+          ),
+        ),
+      h.div.pipe(css(privacyStyle)).children([
+        Icons.lock({ size: "sm" }),
+        AppText.view(
+          {
+            element: "p",
+            appearance: "caption",
+            lineHeight: "relaxed",
+            children: [
+              i18n._(
+                msg`No passwords. Your email is only used to sign you in and to send you what you ask for. It never shows on your profile, and we never share or sell it.`,
+              ),
+            ],
+          },
+          h,
+        ),
+      ]),
+    ])
 
 // STAGES
 
@@ -240,7 +262,7 @@ const enteringEmail = (
     i18n,
   }: Readonly<{ email: string; isSending: boolean; error: string | null; i18n: Translator }>,
   h: AuthenticationViewBuilder,
-): ReadonlyArray<Html> => [
+): ReadonlyArray<View.Content<typeof Message.Type>> => [
   intro(
     {
       title: i18n._(msg`Sign in or create your account`),
@@ -248,35 +270,38 @@ const enteringEmail = (
     },
     h,
   ),
-  h.form(styledAttributes([h.OnSubmit(Message.SubmittedEmail())], formStyle), [
-    textField(
-      {
-        id: EMAIL_FIELD_ID,
-        label: i18n._(msg`Email`),
-        value: email,
-        attributes: [
-          h.Type("email"),
-          h.Name("email"),
-          h.Attribute("maxlength", "320"),
-          h.Attribute("autocomplete", "email"),
-          h.Attribute("placeholder", i18n._(msg`you@example.com`)),
-          h.Autofocus(true),
-        ],
-        onInput: (value) => Message.UpdatedEmail({ value }),
-        error,
-      },
-      h,
-    ),
-    AppButton.view(
-      {
-        type: "submit",
-        tone: "primary",
-        isDisabled: isSending,
-        children: [isSending ? i18n._(msg`Sending…`) : i18n._(msg`Continue with email`)],
-      },
-      h,
-    ),
-  ]),
+  h.form
+    .on("submit", () => Message.SubmittedEmail(), { preventDefault: true })
+    .pipe(css(formStyle))
+    .children([
+      textField(
+        {
+          id: EMAIL_FIELD_ID,
+          label: i18n._(msg`Email`),
+          value: email,
+          attributes: {
+            type: "email",
+            name: "email",
+            maxlength: "320",
+            autocomplete: "email",
+            placeholder: String(i18n._(msg`you@example.com`)),
+            autofocus: "true",
+          },
+          onInput: (value) => Message.UpdatedEmail({ value }),
+          error,
+        },
+        h,
+      ),
+      AppButton.view(
+        {
+          type: "submit",
+          tone: "primary",
+          isDisabled: isSending,
+          children: [isSending ? i18n._(msg`Sending…`) : i18n._(msg`Continue with email`)],
+        },
+        h,
+      ),
+    ]),
 ]
 
 const awaitingCode = (
@@ -285,12 +310,12 @@ const awaitingCode = (
     i18n,
     notice,
   }: Readonly<{
-    stage: typeof Stage.AwaitingCode.Type
+    stage: typeof Stage.cases.AwaitingCode.Type
     i18n: Translator
     notice: string | null
   }>,
   h: AuthenticationViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const { pending, code, isBusy, canResend } = stage
 
   return [
@@ -307,44 +332,47 @@ const awaitingCode = (
       },
       h,
     ),
-    h.form(styledAttributes([h.OnSubmit(Message.SubmittedCode())], formStyle), [
-      textField(
-        {
-          id: CODE_FIELD_ID,
-          label: i18n._(msg`Code`),
-          value: code,
-          attributes: [
-            h.Type("text"),
-            h.Name("code"),
-            h.Attribute("inputmode", "numeric"),
-            h.Attribute("autocomplete", "one-time-code"),
-            h.Attribute("pattern", `[0-9]{${CODE_LENGTH}}`),
-            h.Attribute("maxlength", `${CODE_LENGTH}`),
-            h.Attribute("placeholder", "000000"),
-            h.Attribute("aria-busy", isBusy ? "true" : "false"),
-            h.Autofocus(true),
-          ],
-          onInput: (value) => Message.UpdatedCode({ value }),
-          error: null,
-          description: i18n._(
-            msg`The code expires in 5 minutes. Can't find the email? Check your spam folder.`,
-          ),
-          styles: [codeInputStyle],
-        },
-        h,
-      ),
-      AppButton.view(
-        {
-          type: "submit",
-          tone: "primary",
-          isDisabled: isBusy || code.length !== CODE_LENGTH,
-          children: [isBusy ? i18n._(msg`Verifying…`) : i18n._(msg`Sign in`)],
-        },
-        h,
-      ),
-    ]),
+    h.form
+      .on("submit", () => Message.SubmittedCode(), { preventDefault: true })
+      .pipe(css(formStyle))
+      .children([
+        textField(
+          {
+            id: CODE_FIELD_ID,
+            label: i18n._(msg`Code`),
+            value: code,
+            attributes: {
+              type: "text",
+              name: "code",
+              inputmode: "numeric",
+              autocomplete: "one-time-code",
+              pattern: `[0-9]{${CODE_LENGTH}}`,
+              maxlength: String(`${CODE_LENGTH}`),
+              placeholder: "000000",
+              "aria-busy": isBusy ? "true" : "false",
+              autofocus: "true",
+            },
+            onInput: (value) => Message.UpdatedCode({ value }),
+            error: null,
+            description: i18n._(
+              msg`The code expires in 5 minutes. Can't find the email? Check your spam folder.`,
+            ),
+            styles: [codeInputStyle],
+          },
+          h,
+        ),
+        AppButton.view(
+          {
+            type: "submit",
+            tone: "primary",
+            isDisabled: isBusy || code.length !== CODE_LENGTH,
+            children: [isBusy ? i18n._(msg`Verifying…`) : i18n._(msg`Sign in`)],
+          },
+          h,
+        ),
+      ]),
     ...status(notice, h),
-    h.div(styledAttributes([], actionsStyle), [
+    h.div.pipe(css(actionsStyle)).children([
       AppButton.view(
         {
           mode: "outline",
@@ -379,7 +407,7 @@ const onboarding = (
     i18n,
   }: Readonly<{ name: string; isSaving: boolean; error: string | null; i18n: Translator }>,
   h: AuthenticationViewBuilder,
-): ReadonlyArray<Html> => [
+): ReadonlyArray<View.Content<typeof Message.Type>> => [
   intro(
     {
       title: i18n._(msg`Welcome to Gororobas!`),
@@ -391,34 +419,37 @@ const onboarding = (
     },
     h,
   ),
-  h.form(styledAttributes([h.OnSubmit(Message.SubmittedName())], formStyle), [
-    textField(
-      {
-        id: NAME_FIELD_ID,
-        label: i18n._(msg`Your name`),
-        value: name,
-        attributes: [
-          h.Type("text"),
-          h.Name("name"),
-          h.Attribute("maxlength", "128"),
-          h.Attribute("autocomplete", "name"),
-          h.Autofocus(true),
-        ],
-        onInput: (value) => Message.UpdatedName({ value }),
-        error,
-      },
-      h,
-    ),
-    AppButton.view(
-      {
-        type: "submit",
-        tone: "primary",
-        isDisabled: isSaving || name.trim() === "",
-        children: [isSaving ? i18n._(msg`Saving…`) : i18n._(msg`Continue`)],
-      },
-      h,
-    ),
-  ]),
+  h.form
+    .on("submit", () => Message.SubmittedName(), { preventDefault: true })
+    .pipe(css(formStyle))
+    .children([
+      textField(
+        {
+          id: NAME_FIELD_ID,
+          label: i18n._(msg`Your name`),
+          value: name,
+          attributes: {
+            type: "text",
+            name: "name",
+            maxlength: "128",
+            autocomplete: "name",
+            autofocus: "true",
+          },
+          onInput: (value) => Message.UpdatedName({ value }),
+          error,
+        },
+        h,
+      ),
+      AppButton.view(
+        {
+          type: "submit",
+          tone: "primary",
+          isDisabled: isSaving || name.trim() === "",
+          children: [isSaving ? i18n._(msg`Saving…`) : i18n._(msg`Continue`)],
+        },
+        h,
+      ),
+    ]),
 ]
 
 const signedIn = (
@@ -427,12 +458,12 @@ const signedIn = (
     i18n,
     language,
   }: Readonly<{
-    stage: typeof Stage.SignedIn.Type
+    stage: typeof Stage.cases.SignedIn.Type
     i18n: Translator
     language: LanguageInputs["language"]
   }>,
   h: AuthenticationViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const { name, isSigningOut, connection } = stage
 
   return [
@@ -447,7 +478,7 @@ const signedIn = (
           : null,
       h,
     ),
-    h.div(styledAttributes([], actionsStyle), [
+    h.div.pipe(css(actionsStyle)).children([
       AppButton.view(
         {
           tone: "primary",
@@ -469,45 +500,44 @@ const signedIn = (
   ]
 }
 
-const panel = (children: ReadonlyArray<Html>, h: AuthenticationViewBuilder) =>
-  AppCard.view({ kind: "panel", styles: [panelStyle], children }, h)
+const panel = (
+  children: ReadonlyArray<View.Content<typeof Message.Type>>,
+  h: AuthenticationViewBuilder,
+) => AppCard.view({ kind: "panel", styles: [panelStyle], children }, h)
 
-export const view = AuthenticationComposition.makeView.withInputs<LanguageInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, { language }, h): Html => {
-    const i18n = translatorFor(language)
-    const noticeText = (nullableNotice: AuthenticationNotice | null) =>
-      nullableNotice === null ? null : i18n._(notices[nullableNotice])
+export const view = AuthenticationComposition.view((h, model) => {
+  const { language } = h.props
 
-    const hasAside =
-      Stage.guards.EnteringEmail(model.stage) || Stage.guards.AwaitingCode(model.stage)
+  const i18n = translatorFor(language)
+  const noticeText = (nullableNotice: AuthenticationNotice | null) =>
+    nullableNotice === null ? null : i18n._(notices[nullableNotice])
 
-    return h.div(
-      styledAttributes([], pageStyle, ...(hasAside ? [] : [singleColumnStyle])),
-      Stage.match(model.stage, {
-        Restoring: () => [
-          AppText.view(
-            {
-              element: "p",
-              attributes: [h.Role("status")],
-              children: [i18n._(msg`Checking your session…`)],
-            },
-            h,
-          ),
-        ],
-        EnteringEmail: ({ email, isSending, error }) => [
-          panel(enteringEmail({ email, isSending, error: noticeText(error), i18n }, h), h),
-          whyAnAccount(i18n, h),
-        ],
-        AwaitingCode: (stage) => [
-          panel(awaitingCode({ stage, i18n, notice: noticeText(stage.notice) }, h), h),
-          whyAnAccount(i18n, h),
-        ],
-        Onboarding: ({ name, isSaving, error }) => [
-          panel(onboarding({ name, isSaving, error: noticeText(error), i18n }, h), h),
-        ],
-        SignedIn: (stage) => [panel(signedIn({ stage, i18n, language }, h), h)],
-      }),
-    )
-  },
-)
+  const hasAside = Stage.guards.EnteringEmail(model.stage) || Stage.guards.AwaitingCode(model.stage)
+
+  return h.div.pipe(css(pageStyle, ...(hasAside ? [] : [singleColumnStyle]))).children(
+    Stage.match(model.stage, {
+      Restoring: () => [
+        AppText.view(
+          {
+            element: "p",
+            attributes: { role: "status" },
+            children: [i18n._(msg`Checking your session…`)],
+          },
+          h,
+        ),
+      ],
+      EnteringEmail: ({ email, isSending, error }) => [
+        panel(enteringEmail({ email, isSending, error: noticeText(error), i18n }, h), h),
+        whyAnAccount(i18n, h),
+      ],
+      AwaitingCode: (stage) => [
+        panel(awaitingCode({ stage, i18n, notice: noticeText(stage.notice) }, h), h),
+        whyAnAccount(i18n, h),
+      ],
+      Onboarding: ({ name, isSaving, error }) => [
+        panel(onboarding({ name, isSaving, error: noticeText(error), i18n }, h), h),
+      ],
+      SignedIn: (stage) => [panel(signedIn({ stage, i18n, language }, h), h)],
+    }),
+  )
+})

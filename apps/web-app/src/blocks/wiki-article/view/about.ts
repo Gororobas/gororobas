@@ -2,9 +2,10 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { WikiArticleContributor } from "@gororobas/domain/wiki/domain"
 import { msg, plural, select } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, DateTime, HashMap, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
 
 import { wikiArticleUrl } from "../../../app/route"
 import { intlTags } from "../../../lib/language"
@@ -16,7 +17,6 @@ import { EmptyState } from "../../../ui/empty-state"
 import { FilterChips } from "../../../ui/filter-chips"
 import * as Icons from "../../../ui/icons"
 import * as PlaceOutline from "../../../ui/place-outline/view"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { ProfileRow } from "../../../ui/profile-row"
 import { PublicationCard } from "../../../ui/publication-card"
 import { RichText } from "../../../ui/rich-text"
@@ -164,18 +164,27 @@ const morePhotosStyle = Style.make({
   outline: "none",
 }).pipe(Style.when(When.focusVisible, focusRingDeclarations))
 
-const contributorCountStyle = Style.make({ display: "grid", justifyItems: "end", textAlign: "end" })
+const contributorCountStyle = Style.make({
+  display: "grid",
+  justifyItems: "end",
+  textAlign: "end",
+})
+
 const contentStyle = Style.make({ color: toneColors.foreground })
 
 // SECTIONS
 
 /** A photo's description, below it, cut to two lines: the full text is on hover and in the photo's alt. */
-const heroCaption = (photo: ArticlePhoto, h: WikiArticleViewBuilder): ReadonlyArray<Html> =>
+const heroCaption = (
+  photo: ArticlePhoto,
+  h: WikiArticleViewBuilder,
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(photo.maybeCaption, (text) =>
-      h.figcaption(styledAttributes([h.Title(text)], heroCaptionStyle, twoLineClampStyle), [
-        AppText.view({ element: "span", appearance: "footnote", children: [text] }, h),
-      ]),
+      h.figcaption
+        .attr("title", String(text))
+        .pipe(css(heroCaptionStyle, twoLineClampStyle))
+        .children([AppText.view({ element: "span", appearance: "footnote", children: [text] }, h)]),
     ),
   )
 
@@ -183,7 +192,7 @@ const heroCaption = (photo: ArticlePhoto, h: WikiArticleViewBuilder): ReadonlyAr
 const hero = (
   { model, language, page }: Readonly<{ model: Model; language: SupportedLanguage; page: Page }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
   const seePhotosLabel = i18n._(msg`${select(gender, { other: `See photos of ${name}` })}`)
@@ -191,58 +200,55 @@ const hero = (
   return EffectArray.match(articlePhotos(page).slice(0, HERO_PHOTO_COUNT), {
     onEmpty: () => [],
     onNonEmpty: (slides) => [
-      h.div(
-        styledAttributes([h.Role("group"), h.AriaLabel(i18n._(msg`Featured photos`))], heroStyle),
-        slides.map((photo) =>
-          h.keyed("figure")(
-            photo.key,
-            styledAttributes(
-              [],
-              heroSlideStyle,
-              ...(slides.length > 1 ? [heroSlidePeekStyle] : []),
-            ),
-            [
-              h.div(styledAttributes([], heroStageStyle), [
-                h.div(styledAttributes([h.Style(heroFrameSize(photo))], heroFrameStyle), [
-                  h.a(
-                    styledAttributes(
-                      [
-                        h.Href(
-                          wikiArticleUrl(language, {
-                            kind: page.kind,
-                            handle: page.handle,
-                            tab: "Photos",
-                          }),
-                        ),
-                        h.AriaLabel(seePhotosLabel),
-                      ],
-                      heroLinkStyle,
-                    ),
-                    [
-                      h.img(
-                        styledAttributes(
-                          [
-                            h.Src(photo.src(1280)),
-                            h.Alt(Option.getOrElse(photo.maybeCaption, () => "")),
-                          ],
-                          heroImageStyle,
-                        ),
-                      ),
-                    ],
-                  ),
-                  ...photoCredit({ model, language, photo, corner: "topEnd" }, h),
+      h.div
+        .attr("role", "group")
+        .attr("aria-label", String(i18n._(msg`Featured photos`)))
+        .pipe(css(heroStyle))
+        .children(
+          slides.map((photo) =>
+            h.figure
+              .key(photo.key)
+              .pipe(css(heroSlideStyle, ...(slides.length > 1 ? [heroSlidePeekStyle] : [])))
+              .children([
+                h.div.pipe(css(heroStageStyle)).children([
+                  h.div
+                    .style(heroFrameSize(photo))
+                    .pipe(css(heroFrameStyle))
+                    .children([
+                      h.a
+                        .attr(
+                          "href",
+                          String(
+                            wikiArticleUrl(language, {
+                              kind: page.kind,
+                              handle: page.handle,
+                              tab: "Photos",
+                            }),
+                          ),
+                        )
+                        .attr("aria-label", String(seePhotosLabel))
+                        .pipe(css(heroLinkStyle))
+                        .children([
+                          h.img
+                            .attr("src", String(photo.src(1280)))
+                            .attr("alt", String(Option.getOrElse(photo.maybeCaption, () => "")))
+                            .pipe(css(heroImageStyle)),
+                        ]),
+                      ...photoCredit({ model, language, photo, corner: "topEnd" }, h),
+                    ]),
                 ]),
+                ...heroCaption(photo, h),
               ]),
-              ...heroCaption(photo, h),
-            ],
           ),
         ),
-      ),
     ],
   })
 }
 
-const bookmarkers = ({ model, language, page }: ArticleState, h: WikiArticleViewBuilder): Html => {
+const bookmarkers = (
+  { model, language, page }: ArticleState,
+  h: WikiArticleViewBuilder,
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const groupLabels = translateLabels(i18n, bookmarkVocabularies[page.kind].groups)
 
@@ -291,16 +297,17 @@ const bookmarkers = ({ model, language, page }: ArticleState, h: WikiArticleView
                       h,
                     ),
                   onNonEmpty: (shown) =>
-                    h.div(
-                      styledAttributes([], listStyle),
-                      shown.map((bookmarker) =>
-                        h.keyed("div")(
-                          bookmarker.profile.id,
-                          [],
-                          [ProfileRow.view({ profile: bookmarker.profile, language }, h)],
+                    h.div
+                      .pipe(css(listStyle))
+                      .children(
+                        shown.map((bookmarker) =>
+                          h.div
+                            .key(bookmarker.profile.id)
+                            .children([
+                              ProfileRow.view({ profile: bookmarker.profile, language }, h),
+                            ]),
                         ),
                       ),
-                    ),
                 },
               ),
           },
@@ -315,7 +322,7 @@ const bookmarkers = ({ model, language, page }: ArticleState, h: WikiArticleView
 const aboutContent = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const { name, gender } = nameParts(page)
   const i18n = translatorFor(language)
   const title = i18n._(msg`${select(gender, { other: `About ${name}` })}`)
@@ -336,9 +343,10 @@ const aboutContent = (
             ),
           ),
           children: [
-            h.div(styledAttributes([h.Lang(page.language)], contentStyle), [
-              RichText.view({ document: content, i18n: translatorFor(language) }, h),
-            ]),
+            h.div
+              .attr("lang", String(page.language))
+              .pipe(css(contentStyle))
+              .children([RichText.view({ document: content, i18n: translatorFor(language) }, h)]),
           ],
         },
         h,
@@ -351,13 +359,13 @@ const aboutContent = (
 const publicationsPreview = (
   { model, language, page, maybeToday }: ArticleState,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
 
   return EffectArray.fromOption(
     Option.filter(
-      AsyncData.getData(model.publicationsAsyncData),
+      AsyncResult.value(model.publicationsAsyncData),
       EffectArray.isReadonlyArrayNonEmpty,
     ),
   ).map((publications) =>
@@ -374,15 +382,13 @@ const publicationsPreview = (
           }),
         },
         children: [
-          h.div(
-            styledAttributes([], carouselStyle, cardBleedStyle),
-            publications
-              .slice(0, PREVIEW_PUBLICATION_COUNT)
-              .map((publication) =>
-                h.keyed("div")(publication.id, styledAttributes([], carouselItemStyle), [
-                  PublicationCard.view({ language, publication, maybeToday }, h),
-                ]),
-              ),
+          h.div.pipe(css(carouselStyle, cardBleedStyle)).children(
+            publications.slice(0, PREVIEW_PUBLICATION_COUNT).map((publication) =>
+              h.div
+                .key(publication.id)
+                .pipe(css(carouselItemStyle))
+                .children([PublicationCard.view({ language, publication, maybeToday }, h)]),
+            ),
           ),
         ],
       },
@@ -400,31 +406,33 @@ const cultivarItemStyle = Style.make({
 const cultivars = (
   { model, language, page }: Readonly<{ model: Model; language: SupportedLanguage; page: Page }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const { name, gender } = nameParts(page)
   const title = translatorFor(language)._(msg`${select(gender, { other: `Varieties of ${name}` })}`)
 
   return EffectArray.fromOption(
-    Option.filter(AsyncData.getData(model.cultivarsAsyncData), EffectArray.isReadonlyArrayNonEmpty),
+    Option.filter(AsyncResult.value(model.cultivarsAsyncData), EffectArray.isReadonlyArrayNonEmpty),
   ).map((varieties) =>
     SectionCard.view(
       {
         title,
         icon: Icons.layers,
         children: [
-          h.div(
-            styledAttributes([], carouselStyle, cardBleedStyle),
+          h.div.pipe(css(carouselStyle, cardBleedStyle)).children(
             varieties.map((cultivar) =>
-              h.keyed("div")(cultivar.id, styledAttributes([], cultivarItemStyle), [
-                WikiArticleCard.view(
-                  {
-                    article: cultivar,
-                    language,
-                    maybeBookmarkState: HashMap.get(model.viewerBookmarks, cultivar.id),
-                  },
-                  h,
-                ),
-              ]),
+              h.div
+                .key(cultivar.id)
+                .pipe(css(cultivarItemStyle))
+                .children([
+                  WikiArticleCard.view(
+                    {
+                      article: cultivar,
+                      language,
+                      maybeBookmarkState: HashMap.get(model.viewerBookmarks, cultivar.id),
+                    },
+                    h,
+                  ),
+                ]),
             ),
           ),
         ],
@@ -438,12 +446,12 @@ const cultivars = (
 const related = (
   { model, language }: Readonly<{ model: Model; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const i18n = translatorFor(language)
 
   return EffectArray.fromOption(
     Option.map(
-      Option.filter(AsyncData.getData(model.relatedAsyncData), EffectArray.isReadonlyArrayNonEmpty),
+      Option.filter(AsyncResult.value(model.relatedAsyncData), EffectArray.isReadonlyArrayNonEmpty),
       (articles) => {
         const kinds = EffectArray.dedupe(articles.map((article) => article.kind))
 
@@ -456,7 +464,7 @@ const related = (
           )
           .slice(0, PREVIEW_RELATED_COUNT)
 
-        return h.div(styledAttributes([], listStyle, resultGridContainerStyle), [
+        return h.div.pipe(css(listStyle, resultGridContainerStyle)).children([
           ...(kinds.length > 1
             ? [
                 FilterChips.view(
@@ -481,23 +489,18 @@ const related = (
               ),
             ],
             onNonEmpty: (nonEmpty) => [
-              h.div(
-                styledAttributes([], resultGridStyle),
+              h.div.pipe(css(resultGridStyle)).children(
                 nonEmpty.map((article) =>
-                  h.keyed("div")(
-                    article.id,
-                    [],
-                    [
-                      WikiArticleCard.view(
-                        {
-                          article,
-                          language,
-                          maybeBookmarkState: HashMap.get(model.viewerBookmarks, article.id),
-                        },
-                        h,
-                      ),
-                    ],
-                  ),
+                  h.div.key(article.id).children([
+                    WikiArticleCard.view(
+                      {
+                        article,
+                        language,
+                        maybeBookmarkState: HashMap.get(model.viewerBookmarks, article.id),
+                      },
+                      h,
+                    ),
+                  ]),
                 ),
               ),
             ],
@@ -516,7 +519,7 @@ const related = (
 const photosPreview = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const photos = articlePhotos(page)
   const remaining = photos.length - PREVIEW_PHOTO_COUNT
   const i18n = translatorFor(language)
@@ -538,39 +541,30 @@ const photosPreview = (
               }),
             },
             children: [
-              h.div(styledAttributes([], photoStripStyle, cardBleedStyle), [
-                ...photos
-                  .slice(0, PREVIEW_PHOTO_COUNT)
-                  .map((photo) =>
-                    h.keyed("img")(
-                      photo.key,
-                      styledAttributes(
-                        [
-                          h.Src(photo.src(300)),
-                          h.Alt(Option.getOrElse(photo.maybeCaption, () => "")),
-                          h.Attribute("loading", "lazy"),
-                        ],
-                        photoThumbnailStyle,
-                      ),
-                    ),
-                  ),
+              h.div.pipe(css(photoStripStyle, cardBleedStyle)).children([
+                ...photos.slice(0, PREVIEW_PHOTO_COUNT).map((photo) =>
+                  h.img
+                    .key(photo.key)
+                    .attr("src", String(photo.src(300)))
+                    .attr("alt", String(Option.getOrElse(photo.maybeCaption, () => "")))
+                    .attr("loading", "lazy")
+                    .pipe(css(photoThumbnailStyle)),
+                ),
                 ...(remaining > 0
                   ? [
-                      h.a(
-                        styledAttributes(
-                          [
-                            h.Href(
-                              wikiArticleUrl(language, {
-                                kind: page.kind,
-                                handle: page.handle,
-                                tab: "Photos",
-                              }),
-                            ),
-                          ],
-                          morePhotosStyle,
-                        ),
-                        [`+${remaining}`],
-                      ),
+                      h.a
+                        .attr(
+                          "href",
+                          String(
+                            wikiArticleUrl(language, {
+                              kind: page.kind,
+                              handle: page.handle,
+                              tab: "Photos",
+                            }),
+                          ),
+                        )
+                        .pipe(css(morePhotosStyle))
+                        .children([`+${remaining}`]),
                     ]
                   : []),
               ]),
@@ -584,7 +578,7 @@ const photosPreview = (
 const contributionsPreview = (
   { model, language, page }: ArticleState,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
 
@@ -656,7 +650,7 @@ const contributorRow = (
     size: ContributorRowSize
   }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const month = formatMonth(contributor.lastContributedAt, language)
 
@@ -666,7 +660,7 @@ const contributorRow = (
       language,
       size,
       trailing: [
-        h.div(styledAttributes([], contributorCountStyle), [
+        h.div.pipe(css(contributorCountStyle)).children([
           AppText.view(
             {
               element: "span",
@@ -705,7 +699,7 @@ export const contributorList = (
     size: ContributorRowSize
   }>,
   h: WikiArticleViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   EffectArray.match(contributors, {
     onEmpty: () =>
       EmptyState.view(
@@ -719,16 +713,15 @@ export const contributorList = (
         h,
       ),
     onNonEmpty: (shown) =>
-      h.div(
-        styledAttributes([], listStyle),
-        shown.map((contributor) =>
-          h.keyed("div")(
-            contributor.profile.id,
-            [],
-            [contributorRow({ contributor, language, size }, h)],
+      h.div
+        .pipe(css(listStyle))
+        .children(
+          shown.map((contributor) =>
+            h.div
+              .key(contributor.profile.id)
+              .children([contributorRow({ contributor, language, size }, h)]),
           ),
         ),
-      ),
   })
 
 const mapStyle = Style.make({ maxInlineSize: "24rem", marginInline: "auto" })
@@ -737,7 +730,7 @@ const mapStyle = Style.make({ maxInlineSize: "24rem", marginInline: "auto" })
 const placeMap = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   if (page.kind !== "PLACE" || page.map === null) {
     return []
   }
@@ -750,7 +743,7 @@ const placeMap = (
         title: translatorFor(language)._(msg`Where it is`),
         icon: Icons.mapPoint,
         children: [
-          h.div(styledAttributes([], mapStyle), [
+          h.div.pipe(css(mapStyle)).children([
             PlaceOutline.view(
               {
                 geometry: place.geometry,
@@ -801,9 +794,12 @@ const columnStyle = Style.make({ display: "contents" }).pipe(
 const orderStyle = (order: number) => Style.make({ order })
 
 const ordered = (
-  { order, children }: Readonly<{ order: number; children: ReadonlyArray<Html> }>,
+  {
+    order,
+    children,
+  }: Readonly<{ order: number; children: ReadonlyArray<View.Content<typeof Message.Type>> }>,
   h: WikiArticleViewBuilder,
-) => children.map((child) => h.div(styledAttributes([], orderStyle(order)), [child]))
+) => children.map((child) => h.div.pipe(css(orderStyle(order))).children([child]))
 
 export const view = (
   {
@@ -814,14 +810,14 @@ export const view = (
     isSignedIn,
   }: ArticleState & Readonly<{ isSignedIn: boolean }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const { name, gender } = nameParts(page)
   const followersLabel = translatorFor(language)._(
     msg`${select(gender, { other: `Who follows ${name}` })}`,
   )
 
-  return h.div(styledAttributes([], sectionsStyle, layoutStyle), [
-    h.div(styledAttributes([], columnStyle), [
+  return h.div.pipe(css(sectionsStyle, layoutStyle)).children([
+    h.div.pipe(css(columnStyle)).children([
       ...ordered({ order: 1, children: hero({ model, language, page }, h) }, h),
       ...ordered(
         {
@@ -841,19 +837,22 @@ export const view = (
       ...ordered({ order: 8, children: related({ model, language }, h) }, h),
       ...ordered({ order: 9, children: photosPreview({ page, language }, h) }, h),
     ]),
-    h.aside(styledAttributes([h.AriaLabel(followersLabel)], columnStyle), [
-      ...ordered(
-        { order: 2, children: [BookmarkPicker.view({ model, language, page, isSignedIn }, h)] },
-        h,
-      ),
-      ...ordered(
-        { order: 5, children: [bookmarkers({ model, language, page, maybeToday }, h)] },
-        h,
-      ),
-      ...ordered(
-        { order: 10, children: [contributionsPreview({ model, language, page, maybeToday }, h)] },
-        h,
-      ),
-    ]),
+    h.aside
+      .attr("aria-label", String(followersLabel))
+      .pipe(css(columnStyle))
+      .children([
+        ...ordered(
+          { order: 2, children: [BookmarkPicker.view({ model, language, page, isSignedIn }, h)] },
+          h,
+        ),
+        ...ordered(
+          { order: 5, children: [bookmarkers({ model, language, page, maybeToday }, h)] },
+          h,
+        ),
+        ...ordered(
+          { order: 10, children: [contributionsPreview({ model, language, page, maybeToday }, h)] },
+          h,
+        ),
+      ]),
   ])
 }

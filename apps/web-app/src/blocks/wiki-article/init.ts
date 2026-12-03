@@ -1,6 +1,5 @@
-import type { SupportedLanguage } from "@gororobas/domain/common/enums"
-import type { WikiArticleLookup } from "@gororobas/domain/wiki/domain"
 import { HashMap, Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
 
 import { PhotoGallery } from "../../ui/photo-gallery"
 import {
@@ -12,47 +11,40 @@ import {
   LoadRelated,
 } from "./command"
 import { WikiArticleComposition } from "./composition"
-import {
-  BookmarkSaving,
-  BookmarkerResults,
-  ChildPlaceResults,
-  ContributorResults,
-  CultivarResults,
-  PageResult,
-  PublicationResults,
-  RelatedResults,
-} from "./model"
+import { BookmarkSaving } from "./model"
 
-export const init = WikiArticleComposition.makeInit(
-  (lookup: WikiArticleLookup, language: SupportedLanguage) => ({
-    model: {
-      lookup,
-      pageAsyncData: PageResult.Loading(),
-      relatedAsyncData: RelatedResults.Loading(),
-      bookmarkersAsyncData: BookmarkerResults.Loading(),
-      contributorsAsyncData: ContributorResults.Loading(),
-      cultivarsAsyncData:
-        lookup.kind === "PLANT" ? CultivarResults.Loading() : CultivarResults.Success({ data: [] }),
-      childPlacesAsyncData:
-        lookup.kind === "PLACE"
-          ? ChildPlaceResults.Loading()
-          : ChildPlaceResults.Success({ data: { places: [], totalCount: 0 } }),
-      publicationsAsyncData: PublicationResults.Loading(),
-      viewerBookmarks: HashMap.empty(),
-      bookmarkSaving: BookmarkSaving.Idle(),
-      maybeBookmarkerFilter: Option.none(),
-      maybeRelatedKindFilter: Option.none(),
-      maybePhotoCategoryFilter: Option.none(),
-      maybePublicationKindFilter: Option.none(),
-      photoColumnCount: PhotoGallery.initialColumnCount,
-    },
-    commands: [
-      LoadPage({ lookup, language }),
-      LoadRelated({ lookup, language }),
-      LoadBookmarkers({ lookup }),
-      LoadContributors({ lookup }),
-      ...(lookup.kind === "PLANT" ? [LoadCultivars({ lookup, language })] : []),
-      ...(lookup.kind === "PLACE" ? [LoadChildPlaces({ lookup, language, currentPage: 0 })] : []),
-    ],
-  }),
-)
+export const init = WikiArticleComposition.init(($) => {
+  const { lookup, language } = $.props
+
+  return $.set({
+    overlay: null,
+    lookup,
+    pageAsyncData: AsyncResult.initial(true),
+    relatedAsyncData: AsyncResult.initial(true),
+    bookmarkersAsyncData: AsyncResult.initial(true),
+    contributorsAsyncData: AsyncResult.initial(true),
+    cultivarsAsyncData:
+      lookup.kind === "PLANT" ? AsyncResult.initial(true) : AsyncResult.success([]),
+    childPlacesAsyncData:
+      lookup.kind === "PLACE"
+        ? AsyncResult.initial(true)
+        : AsyncResult.success({ places: [], totalCount: 0 }),
+    publicationsAsyncData: AsyncResult.initial(true),
+    viewerBookmarks: HashMap.empty(),
+    bookmarkSaving: BookmarkSaving.Idle(),
+    maybeBookmarkerFilter: Option.none(),
+    maybeRelatedKindFilter: Option.none(),
+    maybePhotoCategoryFilter: Option.none(),
+    maybePublicationKindFilter: Option.none(),
+    photoColumnCount: PhotoGallery.initialColumnCount,
+  }).run(
+    LoadPage.make({ lookup, language }),
+    LoadRelated.make({ lookup, language }),
+    LoadBookmarkers.make({ lookup }),
+    LoadContributors.make({ lookup }),
+    ...(lookup.kind === "PLANT" ? [LoadCultivars.make({ lookup, language })] : []),
+    ...(lookup.kind === "PLACE"
+      ? [LoadChildPlaces.make({ lookup, language, currentPage: 0 })]
+      : []),
+  )
+})

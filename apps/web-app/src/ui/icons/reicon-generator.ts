@@ -1,8 +1,11 @@
 import { Recipe, Style, When } from "@pleat/core"
-import { css } from "@pleat/foldkit"
-import { inertHtml, type Html } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { MutableHashMap, Option } from "effect"
+import { View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 import { appButtonMarker } from "../app-button/styles"
+import { svgContent } from "../svg-content"
 import { space, tones } from "../theme"
 import { iconSizeProperty } from "./icon-size"
 
@@ -56,15 +59,28 @@ const iconStyle = Recipe.make({
   defaults: { size: "md", tone: "inherit" },
 })
 
-export const reiconGenerator = (svgPaths: ReiconSvgPaths, config: IconConfig = {}): Html => {
+const renderedPaths = MutableHashMap.empty<string, ReadonlyArray<View.Content<never>>>()
+
+const iconContent = (path: string) => {
+  const existing = MutableHashMap.get(renderedPaths, path)
+  if (Option.isSome(existing)) return existing.value
+  const content = svgContent(path)
+  MutableHashMap.set(renderedPaths, path, content)
+  return content
+}
+
+export const reiconGenerator = (
+  svgPaths: ReiconSvgPaths,
+  config: IconConfig = {},
+): View.Content<never> => {
   const { mode = "outline", tone = "inherit", size = "md", styles = [] } = config
 
-  return inertHtml.svg([
-    inertHtml.AriaHidden(true),
-    inertHtml.ViewBox("0 0 24 24"),
-    // Some outline icons, such as add-circle, draw strokes without saying their fill is none.
-    ...(mode === "outline" ? [inertHtml.Attribute("fill", "none")] : []),
-    ...css(iconStyle({ size, tone }), ...styles),
-    inertHtml.InnerHTML(svgPaths[mode]),
-  ])
+  return new Html.Element<never>("svg")
+    .attrs({
+      "aria-hidden": "true",
+      viewBox: "0 0 24 24",
+      fill: mode === "outline" ? "none" : undefined,
+    })
+    .pipe(css(iconStyle({ size, tone }), ...styles))
+    .children(iconContent(svgPaths[mode]))
 }

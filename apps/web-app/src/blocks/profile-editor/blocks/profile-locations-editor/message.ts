@@ -3,7 +3,7 @@ import { ProfileLocationId } from "@gororobas/domain/common/ids"
 import { GazetteerPlace, GazetteerPlaceSummary } from "@gororobas/domain/places/domain"
 import { ProfileLocationData } from "@gororobas/domain/profiles/locations"
 import { Schema } from "effect"
-import { defineMessageUnion } from "foldkit/message"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../../../lib/client-failure"
 import { FormError } from "./model"
@@ -12,7 +12,11 @@ import { DeviceLookup, FormMode } from "./model"
 export const DateField = Schema.Literals(["startYear", "startMonth", "endYear", "endMonth"])
 export type DateField = typeof DateField.Type
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
+  UpdatedPlaceInput: { value: Schema.String },
+  ChangedPlaceList: { open: Schema.Boolean },
+  PickedPlace: { id: Schema.NullOr(Schema.String) },
+  InformedOfDeviceLocation: {},
   SucceededLoadLocations: { locations: Schema.Array(ProfileLocationData) },
   FailedLoadLocations: { error: ClientFailure },
 
@@ -49,7 +53,7 @@ export const Message = defineMessageUnion({
   FailedDeleteLocation: {},
 })
 
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   /** Using the device's position: the profile editor reads it and informs this one. */
   RequestedDeviceLocation: {},
 })

@@ -1,6 +1,6 @@
-import type { Block } from "foldkit"
+import type { Component } from "effect/ui"
 
-import { AuthenticationBlock } from "./definition"
+import { AuthenticationDefinition } from "./definition"
 
-export const AuthenticationComposition = AuthenticationBlock.makeComposition()
-export type AuthenticationViewBuilder = Block.ViewBuilderFor<typeof AuthenticationComposition>
+export const AuthenticationComposition = AuthenticationDefinition
+export type AuthenticationViewBuilder = Component.Helper<typeof AuthenticationComposition>

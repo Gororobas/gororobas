@@ -1,17 +1,18 @@
 import { HashMap, Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
 
 import { LoadRecentSearches } from "./command"
 import { SearchComposition } from "./composition"
-import { ProfileResults, PublicationResults, WikiResults } from "./model"
 
-export const init = SearchComposition.makeInit(() => ({
-  model: {
+export const init = SearchComposition.init(($) => {
+  return $.set({
     maybeAnsweredSearch: Option.none(),
-    wikiAsyncData: WikiResults.Idle(),
-    publicationsAsyncData: PublicationResults.Idle(),
-    profilesAsyncData: ProfileResults.Idle(),
+    isFiltersDrawerOpen: false,
+    openFilter: null,
+    wikiAsyncData: AsyncResult.initial(),
+    publicationsAsyncData: AsyncResult.initial(),
+    profilesAsyncData: AsyncResult.initial(),
     viewerBookmarks: HashMap.empty(),
     recentSearches: [],
-  },
-  commands: [LoadRecentSearches()],
-}))
+  }).run(LoadRecentSearches.make())
+})

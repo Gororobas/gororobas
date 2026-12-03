@@ -1,8 +1,8 @@
 import { Recipe, Style } from "@pleat/core"
-import { className as pleatClassName } from "@pleat/foldkit"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
-import { styledAttributes } from "./pleat-attributes"
 import { fontSize, fontWeight, lineHeight, toneColors, toneStyle, type Tone } from "./theme"
 
 export type AppTextAppearance =
@@ -33,7 +33,7 @@ export type AppTextElement =
   | "blockquote"
 
 export interface AppTextConfig<Message = never> {
-  readonly children: ReadonlyArray<Html | string>
+  readonly children: ReadonlyArray<View.Content<Message> | string>
   readonly appearance?: AppTextAppearance
   readonly tone?: Tone | "inherit"
   readonly element?: AppTextElement
@@ -41,7 +41,7 @@ export interface AppTextConfig<Message = never> {
   readonly weight?: "inherit" | "regular" | "medium" | "semibold" | "bold"
   readonly lineHeight?: "inherit" | "tight" | "normal" | "relaxed"
   readonly className?: string
-  readonly attributes?: ReadonlyArray<Attribute<Message> | ChildAttribute>
+  readonly attributes?: Readonly<Record<string, string | undefined>>
   readonly styles?: ReadonlyArray<Style.Style>
 }
 
@@ -97,7 +97,7 @@ const defaultElements: Readonly<Record<Exclude<AppTextAppearance, "inherit">, Ap
 }
 
 export const AppText = {
-  view: <Message>(config: AppTextConfig<Message>, h: HtmlBuilder<Message>): Html => {
+  view: <Message>(config: AppTextConfig<Message>, _h: Html.H<Message>): View.Content<Message> => {
     const element: AppTextElement =
       config.element ??
       (config.appearance === undefined
@@ -106,22 +106,23 @@ export const AppText = {
           ? "span"
           : defaultElements[config.appearance])
 
-    return h[element](
-      styledAttributes(
-        config.attributes ?? [],
-        appTextStyle({
-          appearance: config.appearance ?? "inherit",
-          muted: config.isMuted ?? false,
-          weight: config.weight ?? "inherit",
-          lineHeight: config.lineHeight ?? "inherit",
-        }),
-        ...(config.tone === undefined || config.tone === "inherit"
-          ? []
-          : [toneStyle(config.tone), ...(config.isMuted === true ? [] : [tonedTextStyle])]),
-        ...(config.styles ?? []),
-        pleatClassName(config.className ?? ""),
-      ),
-      config.children,
-    )
+    return new Html.Element<Message>(element)
+      .attrs(config.attributes ?? {})
+      .class(config.className)
+      .pipe(
+        css(
+          appTextStyle({
+            appearance: config.appearance ?? "inherit",
+            muted: config.isMuted ?? false,
+            weight: config.weight ?? "inherit",
+            lineHeight: config.lineHeight ?? "inherit",
+          }),
+          ...(config.tone === undefined || config.tone === "inherit"
+            ? []
+            : [toneStyle(config.tone), ...(config.isMuted === true ? [] : [tonedTextStyle])]),
+          ...(config.styles ?? []),
+        ),
+      )
+      .children(config.children)
   },
 }

@@ -1,8 +1,6 @@
-import type { Block } from "foldkit"
+import type { Component } from "effect/ui"
 
-import { ProfileAboutEditorBlock } from "./definition"
+import { ProfileAboutEditorDefinition } from "./definition"
 
-export const ProfileAboutEditorComposition = ProfileAboutEditorBlock.makeComposition()
-export type ProfileAboutEditorViewBuilder = Block.ViewBuilderFor<
-  typeof ProfileAboutEditorComposition
->
+export const ProfileAboutEditorComposition = ProfileAboutEditorDefinition
+export type ProfileAboutEditorViewBuilder = Component.Helper<typeof ProfileAboutEditorComposition>

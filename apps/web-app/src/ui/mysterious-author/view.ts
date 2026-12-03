@@ -1,13 +1,14 @@
 import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { translatorFor } from "../../lib/translations"
 import { AppText } from "../app-text"
 import * as Icons from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { profileAvatar } from "../profile-avatar/view"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { borderWidth, breakpoint, radius, space, tones } from "../theme"
@@ -78,69 +79,57 @@ export type MysteriousAuthorConfig = Readonly<{
  */
 export const view = <Message>(
   { id, language }: MysteriousAuthorConfig,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const i18n = translatorFor(language)
   const name = i18n._(msg`Mysterious author`)
   const anchor = `--${id}`
 
-  return h.span(
-    [],
-    [
-      h.button(
-        styledAttributes(
-          [
-            h.Type("button"),
-            h.Attribute("popovertarget", id),
-            h.Attribute("interestfor", id),
-            h.AriaDescription(i18n._(msg`Why don't we know who wrote this?`)),
-          ],
-          triggerStyle,
-          Style.make({ anchorName: anchor }),
+  return h.span.children([
+    h.button
+      .attr("type", "button")
+      .attr("popovertarget", String(id))
+      .attr("interestfor", String(id))
+      .attr("aria-description", String(i18n._(msg`Why don't we know who wrote this?`)))
+      .pipe(css(triggerStyle, Style.make({ anchorName: anchor })))
+      .children([
+        profileAvatar({ name, maybePhotoUrl: Option.none(), size: "compact" }, h),
+        AppText.view(
+          {
+            element: "span",
+            appearance: "footnote",
+            weight: "semibold",
+            lineHeight: "tight",
+            styles: [nameStyle],
+            children: [name],
+          },
+          h,
         ),
-        [
-          profileAvatar({ name, maybePhotoUrl: Option.none(), size: "compact" }, h),
+        Icons.infoCircle({ size: "sm", mode: "duotone", styles: [iconStyle] }),
+      ]),
+    h.div
+      .id(id)
+      .attr("popover", "auto")
+      .pipe(css(panelStyle, Style.make({ positionAnchor: anchor })))
+      .children([
+        h.div.pipe(css(panelContentStyle)).children([
+          AppText.view(
+            { element: "p", appearance: "regular", weight: "semibold", children: [name] },
+            h,
+          ),
           AppText.view(
             {
-              element: "span",
+              element: "p",
               appearance: "footnote",
-              weight: "semibold",
-              lineHeight: "tight",
-              styles: [nameStyle],
-              children: [name],
+              children: [
+                i18n._(
+                  msg`Whoever wrote this shares their profile only with the Gororobas community, so their name stays a secret here. What they published is for everyone, though.`,
+                ),
+              ],
             },
             h,
           ),
-          Icons.infoCircle({ size: "sm", mode: "duotone", styles: [iconStyle] }),
-        ],
-      ),
-      h.div(
-        styledAttributes(
-          [h.Id(id), h.Attribute("popover", "auto")],
-          panelStyle,
-          Style.make({ positionAnchor: anchor }),
-        ),
-        [
-          h.div(styledAttributes([], panelContentStyle), [
-            AppText.view(
-              { element: "p", appearance: "regular", weight: "semibold", children: [name] },
-              h,
-            ),
-            AppText.view(
-              {
-                element: "p",
-                appearance: "footnote",
-                children: [
-                  i18n._(
-                    msg`Whoever wrote this shares their profile only with the Gororobas community, so their name stays a secret here. What they published is for everyone, though.`,
-                  ),
-                ],
-              },
-              h,
-            ),
-          ]),
-        ],
-      ),
-    ],
-  )
+        ]),
+      ]),
+  ])
 }

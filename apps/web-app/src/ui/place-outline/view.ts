@@ -1,10 +1,11 @@
 import type { AreaGeometry, BoundingBox } from "@gororobas/domain/places/geometry"
 import { msg } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 import type { Translator } from "../../lib/translations"
-import { styledAttributes } from "../pleat-attributes"
 import { radius, tones } from "../theme"
 
 const VIEWBOX_SIZE = 100
@@ -89,8 +90,8 @@ export const view = <Message>(
       i18n: Translator
       styles?: ReadonlyArray<Style.Style>
     }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { surroundings } = config
   const box =
     surroundings === undefined
@@ -102,35 +103,25 @@ export const view = <Message>(
       ? i18n._(msg`Outline of ${label}`)
       : i18n._(msg`Outline of ${label} in ${surroundings.label}`)
 
-  return h.svg(
-    styledAttributes(
-      [
-        h.Xmlns("http://www.w3.org/2000/svg"),
-        h.ViewBox(`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`),
-        h.Role("img"),
-        h.AriaLabel(description),
-      ],
-      outlineStyle,
-      ...(config.styles ?? []),
-    ),
-    [
-      h.title([], [description]),
+  return h.svg
+    .attr("xmlns", "http://www.w3.org/2000/svg")
+    .attr("viewBox", String(`0 0 ${VIEWBOX_SIZE} ${VIEWBOX_SIZE}`))
+    .attr("role", "img")
+    .attr("aria-label", String(description))
+    .pipe(css(outlineStyle, ...(config.styles ?? [])))
+    .children([
+      new Html.Element<Message>("title").children([description]),
       ...(surroundings === undefined
         ? []
         : [
-            h.path(
-              styledAttributes(
-                [h.D(outlinePath(surroundings.geometry, box)), h.Attribute("fill-rule", "evenodd")],
-                surroundingsStyle,
-              ),
-            ),
+            h.path
+              .attr("d", String(outlinePath(surroundings.geometry, box)))
+              .attr("fill-rule", "evenodd")
+              .pipe(css(surroundingsStyle)),
           ]),
-      h.path(
-        styledAttributes(
-          [h.D(outlinePath(config.geometry, box)), h.Attribute("fill-rule", "evenodd")],
-          areaStyle,
-        ),
-      ),
-    ],
-  )
+      h.path
+        .attr("d", String(outlinePath(config.geometry, box)))
+        .attr("fill-rule", "evenodd")
+        .pipe(css(areaStyle)),
+    ])
 }

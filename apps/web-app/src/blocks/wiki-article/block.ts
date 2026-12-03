@@ -1,19 +1,19 @@
 import { Layer } from "effect"
 
-import { layer as PopoverDrawerLayer } from "../../ui/popover-drawer"
 import { CommandsLayer } from "./command"
-import { WikiArticleBlock } from "./definition"
+import { WikiArticleDefinition } from "./definition"
 import { init } from "./init"
 import { subscriptions } from "./subscription"
 import { update } from "./update"
 import { view } from "./view/view"
 
-export const layer = WikiArticleBlock.makeLayer({
+export const WikiArticle = WikiArticleDefinition.make({
   init,
   update,
   view,
   subscriptions,
-  EffectsLayer: Layer.mergeAll(CommandsLayer, subscriptions.layer),
-}).pipe(Layer.provide(PopoverDrawerLayer))
+})
 
-export { WikiArticleBlock } from "./definition"
+export const layer = Layer.mergeAll(CommandsLayer)
+
+export { WikiArticleDefinition } from "./definition"

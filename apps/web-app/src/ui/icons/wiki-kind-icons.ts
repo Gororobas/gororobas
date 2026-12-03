@@ -1,11 +1,13 @@
 import type { WikiArticleKind } from "@gororobas/domain/wiki/domain"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import * as Icons from "./index"
 import type { IconConfig } from "./reicon-generator"
 
 /** Stands in for each kind of article where it has no photo, and marks it in browse tiles. */
-export const wikiKindIcons: Readonly<Record<WikiArticleKind, (config?: IconConfig) => Html>> = {
+export const wikiKindIcons: Readonly<
+  Record<WikiArticleKind, (config?: IconConfig) => View.Content<never>>
+> = {
   PLANT: Icons.leaf,
   PLANT_CULTIVAR: Icons.layers,
   CONCEPT: Icons.lightbulb,

@@ -2,7 +2,7 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { PartialDate } from "@gororobas/domain/common/utils/dates"
 import { msg, select } from "@lingui/core/macro"
 import { Array as EffectArray, Match, Option } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { formatPartialDate } from "../../../../lib/partial-dates"
 import { type Translator, translateLabels, translatorFor } from "../../../../lib/translations"
@@ -15,6 +15,7 @@ import {
 } from "../../../../lib/vocabulary"
 import { nameGender } from "../../../../lib/wiki-article-names"
 import type { WikiArticleViewBuilder } from "../../composition"
+import { Message } from "../../message"
 import * as ExternalData from "../external-data"
 import type { Page } from "../shared"
 import {
@@ -55,7 +56,7 @@ type FactInputs = Readonly<{ page: Page; language: SupportedLanguage; i18n: Tran
 const namingFacts = (
   { page, language, i18n }: FactInputs,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const allScientificNames = scientificNames(page)
 
   return [
@@ -84,12 +85,12 @@ const namingFacts = (
 const kindFacts = (
   { page, language, i18n }: FactInputs,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const date = (maybeDate: Option.Option<PartialDate>) =>
     Option.map(maybeDate, (partialDate) => formatPartialDate(partialDate, language))
 
   return Match.value(page).pipe(
-    Match.withReturnType<ReadonlyArray<Html>>(),
+    Match.withReturnType<ReadonlyArray<View.Content<typeof Message.Type>>>(),
     Match.discriminatorsExhaustive("kind")({
       PLANT: (plant) =>
         Plant.facts({ page: plant, traits: Plant.plantTraits(plant), language, i18n }, h),
@@ -259,7 +260,7 @@ const kindFacts = (
 export const view = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const inputs = { page, language, i18n }
 

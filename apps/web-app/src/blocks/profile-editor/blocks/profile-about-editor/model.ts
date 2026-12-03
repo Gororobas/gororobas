@@ -1,15 +1,15 @@
 import { MediaAssetId } from "@gororobas/domain/common/ids"
 import { PersonProfileRow } from "@gororobas/domain/profiles/domain"
 import { Schema } from "effect"
-import { AsyncData } from "foldkit"
-import { defineTaggedUnion } from "foldkit/schema"
+import { AsyncResult } from "effect/reactivity"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../../../lib/client-failure"
 
-export const Profile = AsyncData.Schema(PersonProfileRow, ClientFailure)
+export const Profile = AsyncResult.Schema({ success: PersonProfileRow, error: ClientFailure })
 
 /** Whether the handle being typed could be theirs. */
-export const HandleCheck = defineTaggedUnion({
+export const HandleCheck = UiSchema.TaggedEnum({
   /** It's their current handle. */
   Unchanged: {},
   /** It doesn't fit what handles accept. */
@@ -37,7 +37,7 @@ export const SaveError = Schema.Literals([
 
 export type SaveError = typeof SaveError.Type
 
-export const SaveStatus = defineTaggedUnion({
+export const SaveStatus = UiSchema.TaggedEnum({
   Idle: {},
   Saving: {},
   /** Until the next edit. */
@@ -58,7 +58,7 @@ export const Form = Schema.Struct({
 export type Form = typeof Form.Type
 
 export const Model = Schema.Struct({
-  profile: Profile.schema,
+  profile: Profile,
   /** Bumped after saving, so the profile reloads as stored. */
   reloadCount: Schema.Int,
   form: Form,

@@ -1,13 +1,15 @@
+import { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { WikiArticleId } from "@gororobas/domain/common/ids"
 import { msg } from "@lingui/core/macro"
+import { Layer } from "effect"
 import { Effect, Match, Option, Record, Result, Schema, Stream } from "effect"
-import { Block } from "foldkit"
-import { defineMessageUnion } from "foldkit/message"
-import { modifyFields } from "foldkit/struct"
+import { UiSchema } from "effect/ui"
+import { Subscription } from "effect/ui"
+import { UiStruct } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 import { GororobasApiClient } from "../../api-client"
 import { observationLogUrl } from "../../app/route"
-import type { LanguageInputs } from "../../lib/language"
 import { translatorFor } from "../../lib/translations"
 import { AppText } from "../../ui/app-text"
 
@@ -24,151 +26,163 @@ const Model = Schema.Struct({
   reloadCount: Schema.Int,
 })
 
-const Message = defineMessageUnion({
+const Message = UiSchema.TaggedEnum({
   CompletedLoad: { data: DebugData },
   FailedLoad: { error: Schema.String },
   ClickedReload: {},
 })
 
-export const WikiArticleDebugKey = Symbol("WikiArticleDebug")
-
-export const WikiArticleDebugBlock = Block.make("WikiArticleDebug", {
-  key: WikiArticleDebugKey,
-  InitArgs: Schema.Tuple([WikiArticleId]),
-  view: { kind: "Element", Inputs: Block.makeInputContract<LanguageInputs>() },
-  effects: { services: [GororobasApiClient] },
-  Model,
-  Message,
+export const WikiArticleDebugDefinition = Html.component({
+  name: "WikiArticleDebug",
+  props: Schema.Struct({ wikiArticleId: WikiArticleId, language: SupportedLanguage }),
+  model: Model,
+  message: Message,
+  restore: false,
 })
 
-const WikiArticleDebugComposition = WikiArticleDebugBlock.makeComposition()
+const WikiArticleDebugComposition = WikiArticleDebugDefinition
 
-const init = WikiArticleDebugComposition.makeInit((wikiArticleId: WikiArticleId) => ({
-  model: {
+const init = WikiArticleDebugComposition.init(($) => {
+  const { wikiArticleId } = $.props
+
+  return {
     wikiArticleId,
     maybeData: Option.none(),
     status: { _tag: "Loading" },
     reloadCount: 0,
-  },
-}))
-
-const update = WikiArticleDebugComposition.makeUpdate({
-  CompletedLoad: (model, { data }) => ({
-    model: modifyFields(model, {
-      maybeData: () => Option.some(data),
-      status: () => ({ _tag: "Loaded" }),
-    }),
-  }),
-  FailedLoad: (model, { error }) => ({
-    model: modifyFields(model, { status: () => ({ _tag: "Failed", error }) }),
-  }),
-  ClickedReload: (model) => ({
-    model: modifyFields(model, {
-      status: () => ({ _tag: "Loading" }),
-      reloadCount: (count) => count + 1,
-    }),
-  }),
+  }
 })
 
-const subscriptions = WikiArticleDebugBlock.makeSubscriptions((entry) => ({
-  article: entry(
-    "LoadWikiArticleDebug",
-    { wikiArticleId: WikiArticleId, reloadCount: Schema.Int },
-    {
-      messages: [Message.CompletedLoad, Message.FailedLoad],
-      modelToDependencies: (model) => ({
-        wikiArticleId: model.wikiArticleId,
-        reloadCount: model.reloadCount,
-      }),
-      handler: function* () {
-        const api = yield* GororobasApiClient
+const update = WikiArticleDebugComposition.update({
+  CompletedLoad: ($, message) => {
+    const model = $.model
+    const { data } = message
 
-        return ({ wikiArticleId }) =>
-          Stream.fromEffect(
-            api.wiki.getWikiArticleDebug({ params: { wikiArticleId } }).pipe(
-              Effect.mapError(String),
-              Effect.result,
-              Effect.map(
-                Result.match({
-                  onSuccess: (data) => Message.CompletedLoad({ data }),
-                  onFailure: (error) => Message.FailedLoad({ error }),
-                }),
+    return $.set(
+      UiStruct.evolve(model, {
+        maybeData: () => Option.some(data),
+        status: () => ({ _tag: "Loaded" }),
+      }),
+    )
+  },
+  FailedLoad: ($, message) => {
+    const model = $.model
+    const { error } = message
+    return $.set(UiStruct.evolve(model, { status: () => ({ _tag: "Failed", error }) }))
+  },
+  ClickedReload: ($) => {
+    const model = $.model
+
+    return $.set(
+      UiStruct.evolve(model, {
+        status: () => ({ _tag: "Loading" }),
+        reloadCount: (count) => count + 1,
+      }),
+    )
+  },
+})
+
+const subscriptions = WikiArticleDebugDefinition.subscriptions(({ model }) => [
+  (() => {
+    const dependencies = {
+      wikiArticleId: model.wikiArticleId,
+      reloadCount: model.reloadCount,
+    }
+
+    return Subscription.make(
+      "LoadWikiArticleDebug",
+      [dependencies.wikiArticleId, dependencies.reloadCount],
+      () =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const api = yield* GororobasApiClient
+            const { wikiArticleId } = dependencies
+
+            return Stream.fromEffect(
+              api.wiki.getWikiArticleDebug({ params: { wikiArticleId } }).pipe(
+                Effect.mapError(String),
+                Effect.result,
+                Effect.map(
+                  Result.match({
+                    onSuccess: (data) => Message.CompletedLoad({ data }),
+                    onFailure: (error) => Message.FailedLoad({ error }),
+                  }),
+                ),
               ),
-            ),
-          )
-      },
-    },
-  ),
-}))
+            )
+          }),
+        ),
+    )
+  })(),
+])
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json, { space: 2 }))
 
 /** Local development view: contributor data, revisions, provider observations and stored projections. */
-const view = WikiArticleDebugComposition.makeView.withInputs<LanguageInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, { language }, h) => {
-    const i18n = translatorFor(language)
-    const { status } = model
+const view = WikiArticleDebugComposition.view((h, model) => {
+  const { language } = h.props
 
-    return h.main(
-      [],
-      [
-        AppText.view(
-          { element: "h1", attributes: [], children: [i18n._(msg`Article debugging`)] },
-          h,
-        ),
-        AppText.view({ element: "p", attributes: [], children: [model.wikiArticleId] }, h),
-        h.button([h.Type("button"), h.OnClick(Message.ClickedReload())], [i18n._(msg`Reload`)]),
-        AppText.view(
-          {
-            element: "p",
-            children: [
-              h.a(
-                [
-                  h.Href(
-                    observationLogUrl(language, {
-                      wikiArticleId: Option.some(model.wikiArticleId),
-                    }),
-                  ),
-                ],
-                [i18n._(msg`External data observations for this article`)],
-              ),
-            ],
-          },
-          h,
-        ),
-        AppText.view(
-          {
-            element: "p",
-            attributes: [h.Role("status")],
-            children: [
-              Match.value(status).pipe(
-                Match.tagsExhaustive({
-                  Loading: () => i18n._(msg`Loading the article's data…`),
-                  Loaded: () => i18n._(msg`Article data loaded`),
-                  Failed: ({ error }) => i18n._(msg`Couldn't load: ${error}`),
-                }),
-              ),
-            ],
-          },
-          h,
-        ),
-        ...Option.match(model.maybeData, {
-          onNone: () => [],
-          onSome: (data) =>
-            Record.toEntries(data).map(([name, value]) =>
-              h.keyed("details")(name, [], [h.summary([], [name]), h.pre([], [encodeJson(value)])]),
+  const i18n = translatorFor(language)
+  const { status } = model
+
+  return h.main(
+    [],
+    [
+      AppText.view(
+        { element: "h1", attributes: {}, children: [i18n._(msg`Article debugging`)] },
+        h,
+      ),
+      AppText.view({ element: "p", attributes: {}, children: [model.wikiArticleId] }, h),
+      h.button
+        .attr("type", "button")
+        .on("click", Message.ClickedReload())
+        .children(i18n._(msg`Reload`)),
+      AppText.view(
+        {
+          element: "p",
+          children: [
+            h.a
+              .attr(
+                "href",
+                observationLogUrl(language, { wikiArticleId: Option.some(model.wikiArticleId) }),
+              )
+              .children(i18n._(msg`External data observations for this article`)),
+          ],
+        },
+        h,
+      ),
+      AppText.view(
+        {
+          element: "p",
+          attributes: { role: "status" },
+          children: [
+            Match.value(status).pipe(
+              Match.tagsExhaustive({
+                Loading: () => i18n._(msg`Loading the article's data…`),
+                Loaded: () => i18n._(msg`Article data loaded`),
+                Failed: ({ error }) => i18n._(msg`Couldn't load: ${error}`),
+              }),
             ),
-        }),
-      ],
-    )
-  },
-)
+          ],
+        },
+        h,
+      ),
+      ...Option.match(model.maybeData, {
+        onNone: () => [],
+        onSome: (data) =>
+          Record.toEntries(data).map(([name, value]) =>
+            h.details.key(name).children(h.summary([], [name]), h.pre([], [encodeJson(value)])),
+          ),
+      }),
+    ],
+  )
+})
 
-export const layer = WikiArticleDebugBlock.makeLayer({
+export const WikiArticleDebug = WikiArticleDebugDefinition.make({
   init,
   update,
   view,
   subscriptions,
-  EffectsLayer: subscriptions.layer,
 })
+
+export const layer = Layer.empty

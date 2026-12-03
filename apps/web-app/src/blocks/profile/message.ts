@@ -5,15 +5,17 @@ import { ProfileBookmark, ProfileWikiContribution } from "@gororobas/domain/prof
 import { ApiPublicationCardData } from "@gororobas/domain/publications/domain"
 import { WikiArticleKind } from "@gororobas/domain/wiki/domain"
 import { Schema } from "effect"
-import { defineMessageUnion } from "foldkit/message"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../lib/client-failure"
+import { OpenOverlay } from "../../ui/popover-drawer/state"
 import { Collection } from "./model"
 
 /** Which page loaded: the first replaces what was there, as filters changed; later ones append. */
 const page = { currentPage: Schema.Int }
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
+  ChangedOverlay: { overlay: OpenOverlay },
   SucceededLoadPage: { page: ProfilePageData },
   FailedLoadPage: { error: ClientFailure },
   SucceededLoadPublications: { publications: Schema.Array(ApiPublicationCardData), ...page },

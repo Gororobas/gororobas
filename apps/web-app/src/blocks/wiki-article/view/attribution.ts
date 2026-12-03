@@ -3,15 +3,16 @@ import type { ExternalDataAttribution } from "@gororobas/domain/wiki/domain"
 import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
+import { cssClass } from "@pleat/ui"
 import { Array as EffectArray, DateTime, Option } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { intlTags } from "../../../lib/language"
 import { translatorFor } from "../../../lib/translations"
 import { AppText } from "../../../ui/app-text"
 import * as Icons from "../../../ui/icons"
 import { MediaCredit } from "../../../ui/media-credit"
-import { styledAttributes, styledClassName } from "../../../ui/pleat-attributes"
 import { ProviderMark } from "../../../ui/provider-mark"
 import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import {
@@ -25,7 +26,8 @@ import {
   toneColors,
   tones,
 } from "../../../ui/theme"
-import { AttributionsBinding, attributionId, type WikiArticleViewBuilder } from "../composition"
+import { articleOverlay, attributionId, type WikiArticleViewBuilder } from "../composition"
+import { Message } from "../message"
 import { type AttributedSection, type Model, attributedSectionProviders } from "../model"
 import type { ArticlePhoto } from "./photos"
 import type { Page } from "./shared"
@@ -112,11 +114,11 @@ const formatDate = (date: DateTime.Utc, language: SupportedLanguage): string =>
     DateTime.toDate(date),
   )
 
-export const externalLinkAttributes = (href: string, h: WikiArticleViewBuilder) => [
-  h.Href(href),
-  h.Attribute("target", "_blank"),
-  h.Attribute("rel", "noopener noreferrer"),
-]
+export const externalLinkAttributes = (url: string) => ({
+  href: url,
+  target: "_blank",
+  rel: "noopener noreferrer",
+})
 
 export const findCredit = (
   page: Page,
@@ -128,18 +130,20 @@ export const findCredit = (
 export const attributionDetails = (
   { credit, language }: Readonly<{ credit: ExternalDataAttribution; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const name = ProviderMark.names[credit.provider]
   const i18n = translatorFor(language)
 
-  return h.div(styledAttributes([], detailsStyle), [
-    h.div(styledAttributes([], headerStyle), [
-      ProviderMark.view(credit.provider),
-      AppText.view(
-        { element: "p", weight: "semibold", children: [i18n._(msg`Data from ${name}`)] },
-        h,
-      ),
-    ]),
+  return h.div.pipe(css(detailsStyle)).children([
+    h.div
+      .pipe(css(headerStyle))
+      .children([
+        ProviderMark.view(credit.provider),
+        AppText.view(
+          { element: "p", weight: "semibold", children: [i18n._(msg`Data from ${name}`)] },
+          h,
+        ),
+      ]),
     AppText.view(
       {
         element: "p",
@@ -149,16 +153,18 @@ export const attributionDetails = (
       },
       h,
     ),
-    h.dl(styledAttributes([], detailListStyle), [
-      h.dt(styledAttributes([], termStyle), [i18n._(msg`Identifier`)]),
-      h.dd(styledAttributes([], definitionStyle), [credit.externalId]),
-      h.dt(styledAttributes([], termStyle), [i18n._(msg`Updated on`)]),
-      h.dd(styledAttributes([], definitionStyle), [formatDate(credit.observedAt, language)]),
-    ]),
-    h.a(styledAttributes(externalLinkAttributes(credit.url, h), externalLinkStyle), [
-      i18n._(providerLinkLabels[credit.provider]),
-      Icons.arrowRight({ size: "sm" }),
-    ]),
+    h.dl
+      .pipe(css(detailListStyle))
+      .children([
+        h.dt.pipe(css(termStyle)).children([i18n._(msg`Identifier`)]),
+        h.dd.pipe(css(definitionStyle)).children([credit.externalId]),
+        h.dt.pipe(css(termStyle)).children([i18n._(msg`Updated on`)]),
+        h.dd.pipe(css(definitionStyle)).children([formatDate(credit.observedAt, language)]),
+      ]),
+    h.a
+      .attrs(externalLinkAttributes(credit.url))
+      .pipe(css(externalLinkStyle))
+      .children([i18n._(providerLinkLabels[credit.provider]), Icons.arrowRight({ size: "sm" })]),
   ])
 }
 
@@ -176,41 +182,32 @@ export const attribution = (
     section: AttributedSection
   }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const provider = attributedSectionProviders[section]
   const name = ProviderMark.names[provider]
   const i18n = translatorFor(language)
-  const maybeInstance = EffectArray.findFirst(
-    model.attributions,
-    (instance) => instance.id === attributionId(section),
-  )
 
   return EffectArray.fromOption(
-    Option.map(
-      Option.all({ credit: findCredit(page, provider), instance: maybeInstance }),
-      ({ credit, instance }) =>
-        h.block(
-          AttributionsBinding.embedView({
-            key: instance.id,
-            slotId: instance.id,
-            model: instance,
-            viewInputs: {
-              title: i18n._(msg`Data from ${name}`),
-              trigger: {
-                children: [
-                  ProviderMark.view(provider),
-                  ...(ProviderMark.isWordmark[provider] ? [] : [name]),
-                ],
-                className: styledClassName(triggerStyle),
-                ariaLabel: i18n._(msg`Source: ${name}`),
-              },
-              toContent: () => [attributionDetails({ credit, language }, h)],
-              anchor: { placement: "bottom-end", gap: 6, padding: 8 },
-              panelClassName: styledClassName(panelStyle),
-              tone: "primary",
-            },
-          }),
-        ),
+    Option.map(findCredit(page, provider), (credit) =>
+      articleOverlay(h, {
+        model,
+        id: attributionId(section),
+        config: {
+          title: i18n._(msg`Data from ${name}`),
+          trigger: {
+            children: [
+              ProviderMark.view(provider),
+              ...(ProviderMark.isWordmark[provider] ? [] : [name]),
+            ],
+            className: cssClass(triggerStyle),
+            ariaLabel: i18n._(msg`Source: ${name}`),
+          },
+          toContent: () => [attributionDetails({ credit, language }, h)],
+          anchor: { placement: "bottom-end", gap: 6, padding: 8 },
+          panelClassName: cssClass(panelStyle),
+          tone: "primary",
+        },
+      }),
     ),
   )
 }
@@ -229,29 +226,26 @@ export const photoCredit = (
     corner?: "bottomStart" | "topEnd"
   }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   MediaCredit.hasCredits(photo.attribution)
-    ? EffectArray.fromOption(
-        Option.map(
-          EffectArray.findFirst(model.attributions, (instance) => instance.id === photo.creditId),
-          (instance) =>
-            MediaCredit.corner(
-              {
-                corner,
-                badge: h.block(
-                  AttributionsBinding.embedView({
-                    key: instance.id,
-                    slotId: instance.id,
-                    model: instance,
-                    viewInputs: MediaCredit.popoverDrawerInputs(
-                      { attribution: photo.attribution, i18n: translatorFor(language), corner },
-                      h,
-                    ),
-                  }),
-                ),
-              },
-              h,
-            ),
+    ? [
+        MediaCredit.corner(
+          {
+            corner,
+            badge: articleOverlay(h, {
+              model,
+              id: photo.creditId,
+              config: MediaCredit.popoverDrawerInputs(
+                {
+                  attribution: photo.attribution,
+                  i18n: translatorFor(language),
+                  corner,
+                },
+                h,
+              ),
+            }),
+          },
+          h,
         ),
-      )
+      ]
     : []

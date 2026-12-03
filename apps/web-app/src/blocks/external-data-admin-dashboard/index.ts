@@ -1,1 +1,1 @@
-export { ExternalDataAdminDashboardBlock, layer } from "./external-data-admin-dashboard"
+export { ExternalDataAdminDashboard, layer } from "./external-data-admin-dashboard"

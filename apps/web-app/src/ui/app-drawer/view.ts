@@ -1,16 +1,18 @@
 import { Recipe, Style, When } from "@pleat/core"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Drawer } from "effect/ui/kit"
 
-import { dialogBackdropStyle, dialogSurfaceStyle, drawerHandleStyle } from "../app-dialog/styles"
-import { AppText } from "../app-text"
-import type { RenderInfo } from "../drawer"
-import { styledAttributes } from "../pleat-attributes"
+import { dialogBackdropStyle, drawerHandleStyle } from "../app-dialog/styles"
+import { appTextStyle } from "../app-text"
 import {
   borderWidth,
   breakpoint,
   duration,
   easing,
   measure,
+  layer,
   radius,
   space,
   toneColors,
@@ -19,23 +21,23 @@ import {
   viewport,
 } from "../theme"
 
-const viewportStyle = Style.make({ position: "fixed", inset: 0 })
+const viewportStyle = Style.make({ position: "fixed", inset: 0, zIndex: layer.modal })
 
 /** `radius.lg`'s horizontal and vertical radii, as a single corner's longhand takes them. */
 const SHEET_CORNER_RADIUS = "clamp(0.625rem, 4%, 1.25rem) clamp(0.625rem, 20%, 1.25rem)"
 
-// A bottom sheet on phones; a centered dialog from `breakpoint.md` up. Both slide in with
-// Foldkit's transition states.
+// A bottom sheet on phones; a centered dialog from `breakpoint.md` up. The headless drawer supplies its transition states.
 export const appDrawerPanelStyle = Recipe.make({
   name: "AppDrawerPanel",
   base: Style.make({
+    transform: `translateY(var(--drawer-swipe-movement-y, ${space[0]}))`,
     position: "fixed",
     insetInline: 0,
-    insetBlockEnd: viewport.keyboardOffset,
+    insetBlockEnd: viewport.drawerKeyboardInset,
     display: "flex",
     flexDirection: "column",
     inlineSize: "100%",
-    maxBlockSize: `min(85dvh, ${viewport.visibleHeight})`,
+    maxBlockSize: `min(85dvh, calc(100dvh - ${viewport.drawerKeyboardInset}))`,
     marginInline: "auto",
     // A bottom sheet rounds its top corners only. `radius.lg` is elliptical (`a / b`), which only
     // the `borderRadius` shorthand accepts, so these longhands spell its two radii out.
@@ -133,123 +135,104 @@ const sectionedFooterStyle = Style.make({
 
 export type AppDrawerSize = "narrow" | "form" | "prose"
 
-export interface AppDrawerConfig {
-  /** What `Drawer.view` hands its `toView`. */
-  readonly render: RenderInfo
+export interface AppDrawerConfig<Message> {
+  readonly id: string
+  readonly open: boolean
+  readonly onOpenChange: (open: boolean) => Message | undefined
+  readonly trigger?: Html.Element<Message, never, Html.Events, HTMLButtonElement, "button">
   readonly title: string
   readonly description?: string
   readonly size?: AppDrawerSize
   readonly tone?: Tone
   /** Draws rules between header, body and footer, for drawers whose body scrolls. */
   readonly isSectioned?: boolean
-  readonly children: ReadonlyArray<Html>
+  readonly children: View.Children<Message, never>
   /** Actions, stacked on phones (first child at the bottom) and in a row on wider screens. */
-  readonly footer?: ReadonlyArray<Html>
-  /**
-   * Compact actions beside the title, for drawers whose body scrolls: the footer would cover
-   * what's left to scroll to.
-   */
-  readonly headerActions?: ReadonlyArray<Html>
+  readonly footer?: View.Children<Message, never>
+  readonly headerActions?: View.Children<Message, never>
 }
 
-/** The chrome around every drawer: backdrop, panel, swipe handle, title and actions. */
-type DrawerMountRequirements =
-  RenderInfo["dialog" | "viewport" | "swipeArea"][number] extends ChildAttribute<infer Requirements>
-    ? Requirements
-    : never
+export const view = <Message>(config: AppDrawerConfig<Message>, h: Html.H<Message>) =>
+  Drawer(h, {
+    key: config.id,
+    props: { id: config.id, open: config.open, virtualKeyboard: true },
+    onEmit: {
+      RequestedOpen: () => config.onOpenChange(true),
+      RequestedClose: () => config.onOpenChange(false),
+      Settled: () => undefined,
+      Snapped: () => undefined,
+    },
+    view: (drawer) => {
+      const trigger = config.trigger === undefined ? undefined : drawer.trigger(config.trigger)
+      const portal = drawer.portal(h.div)
+      const backdrop = drawer.backdrop(h.div)
+      const viewport = drawer.viewport(h.div)
+      const popup = drawer.popup(h.div)
 
-type DrawerViewBuilder<Message> = HtmlBuilder<Message> & {
-  readonly [Element in "dialog" | "div" | "footer" | "header" | "section"]: (
-    attributes: ReadonlyArray<Attribute<Message> | ChildAttribute<DrawerMountRequirements>>,
-    children?: ReadonlyArray<Html>,
-  ) => Html
-}
-
-export const view = <Message>(config: AppDrawerConfig, h: DrawerViewBuilder<Message>): Html => {
-  const { render } = config
-  const isSectioned = config.isSectioned ?? false
-
-  return h.dialog(
-    styledAttributes(
-      render.dialog,
-      dialogSurfaceStyle,
-      ...(config.tone === undefined ? [] : [toneStyle(config.tone)]),
-    ),
-    render.isVisible
-      ? [
-          h.div(styledAttributes(render.backdrop, dialogBackdropStyle)),
-          h.div(styledAttributes(render.viewport, viewportStyle), [
-            h.section(
-              styledAttributes(render.panel, appDrawerPanelStyle({ size: config.size ?? "form" })),
-              [
-                h.div(styledAttributes(render.swipeArea, swipeAreaStyle), [
-                  h.div(styledAttributes([], drawerHandleStyle)),
-                ]),
-                h.div(styledAttributes(render.content, contentStyle), [
-                  h.header(
-                    styledAttributes(
-                      [],
-                      headerRowStyle,
-                      ...(isSectioned ? [sectionedHeaderStyle] : []),
+      return h.div.children(
+        trigger,
+        portal?.pipe(css(config.tone !== undefined && toneStyle(config.tone))).children(
+          backdrop?.pipe(css(dialogBackdropStyle)),
+          viewport?.pipe(css(viewportStyle)).children(
+            popup?.pipe(css(appDrawerPanelStyle({ size: config.size ?? "form" }))).children(
+              h.div
+                .attr("aria-hidden", "true")
+                .pipe(css(swipeAreaStyle))
+                .children(h.div.pipe(css(drawerHandleStyle))),
+              drawer
+                .content(h.div)
+                .pipe(css(contentStyle))
+                .children(
+                  h.header
+                    .pipe(css(headerRowStyle, config.isSectioned === true && sectionedHeaderStyle))
+                    .children(
+                      h.div.pipe(css(headerTextStyle)).children(
+                        drawer
+                          .title(h.h2)
+                          .pipe(
+                            css(
+                              appTextStyle({
+                                appearance: "xl",
+                                weight: "semibold",
+                                lineHeight: "tight",
+                              }),
+                            ),
+                          )
+                          .children(config.title),
+                        config.description === undefined
+                          ? undefined
+                          : drawer
+                              .description(h.p)
+                              .pipe(
+                                css(
+                                  appTextStyle({
+                                    appearance: "footnote",
+                                    muted: true,
+                                    lineHeight: "relaxed",
+                                  }),
+                                  descriptionStyle,
+                                ),
+                              )
+                              .children(config.description),
+                      ),
+                      config.headerActions === undefined
+                        ? undefined
+                        : h.div.pipe(css(headerActionsStyle)).children(config.headerActions),
                     ),
-                    [
-                      h.div(styledAttributes([], headerTextStyle), [
-                        AppText.view(
-                          {
-                            element: "h2",
-                            appearance: "xl",
-                            weight: "semibold",
-                            lineHeight: "tight",
-                            attributes: render.title,
-                            children: [config.title],
-                          },
-                          h,
-                        ),
-                        ...(config.description === undefined
-                          ? []
-                          : [
-                              AppText.view(
-                                {
-                                  element: "p",
-                                  appearance: "footnote",
-                                  isMuted: true,
-                                  lineHeight: "relaxed",
-                                  attributes: render.description,
-                                  styles: [descriptionStyle],
-                                  children: [config.description],
-                                },
-                                h,
-                              ),
-                            ]),
-                      ]),
-                      ...(config.headerActions === undefined
-                        ? []
-                        : [h.div(styledAttributes([], headerActionsStyle), config.headerActions)]),
-                    ],
-                  ),
-                  // Focusing the body opens it at its top. Its first focusable element can sit
-                  // further down, and focusing that would scroll past everything above it.
-                  h.div(
-                    styledAttributes([...render.initialFocus, h.Tabindex(-1)], bodyStyle),
-                    config.children,
-                  ),
-                  ...(config.footer === undefined
-                    ? []
-                    : [
-                        h.footer(
-                          styledAttributes(
-                            [],
-                            footerStyle,
-                            ...(isSectioned ? [sectionedFooterStyle] : []),
-                          ),
-                          config.footer,
-                        ),
-                      ]),
-                ]),
-              ],
+                  drawer
+                    .initialFocus(h.div)
+                    .attr("tabindex", "-1")
+                    .pipe(css(bodyStyle))
+                    .children(config.children),
+                  config.footer === undefined
+                    ? undefined
+                    : h.footer
+                        .pipe(css(footerStyle, config.isSectioned === true && sectionedFooterStyle))
+                        .children(config.footer),
+                ),
             ),
-          ]),
-        ]
-      : [],
-  )
-}
+          ),
+        ),
+      )
+    },
+  })

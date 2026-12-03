@@ -1,15 +1,21 @@
 import { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { Schema } from "effect"
-import { defineMessageUnion } from "foldkit/message"
-import { UrlRequest } from "foldkit/navigation"
-import { Url } from "foldkit/url"
+import { UiSchema } from "effect/ui"
 
-export const Message = defineMessageUnion({
-  ClickedLink: { request: UrlRequest },
+import { SessionState } from "../session-access"
+import { OpenSurface } from "../ui/popover-drawer"
+
+export const Message = UiSchema.TaggedEnum({
   ClickedSearchLink: {},
   PressedSearchShortcut: {},
   CompletedFocusSearchField: {},
-  ChangedUrl: { url: Url },
+  ChangedUrl: { url: Schema.String, followedLink: Schema.Boolean },
+  ChangedSession: { state: SessionState },
+  ChangedSettingsMenu: { open: OpenSurface },
+  CompletedOnboarding: {},
+  RequestedSignOut: {},
+  ChoseAccountLanguage: { language: SupportedLanguage },
+  DeletedAccount: {},
   CompletedNavigateInternal: {},
   CompletedLoadExternal: {},
   CompletedReadToday: { today: Schema.DateTimeUtc },

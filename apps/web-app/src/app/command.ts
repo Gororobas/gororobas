@@ -1,81 +1,106 @@
 import { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { DateTime, Effect, Layer, Schema } from "effect"
-import * as Dom from "foldkit/dom"
-import { load, pushUrl, replaceUrl } from "foldkit/navigation"
+import { Command, Router } from "effect/ui"
 
 import { SEARCH_FIELD_ID } from "../blocks/search"
 import { LanguagePreferenceStore } from "../lib/language-preference"
+import { RecentSearchesStore, RecentSearch, addRecentSearch } from "../lib/recent-searches"
 import { Translations } from "../lib/translations"
-import { ApplicationBlock } from "./definition"
+import { SessionAccess } from "../session-access"
 import { Message } from "./message"
 
-export const NavigateInternal = ApplicationBlock.makeCommand("NavigateInternal", {
+export class NavigateInternal extends Command.Service<NavigateInternal>()("app/NavigateInternal", {
   args: { url: Schema.String },
-  messages: [Message.CompletedNavigateInternal],
-  handler: function* () {
-    return ({ url }) => pushUrl(url).pipe(Effect.as(Message.CompletedNavigateInternal()))
-  },
-})
+  success: Message.cases.CompletedNavigateInternal,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      return ({ url }) => router.navigate(url).pipe(Effect.as(Message.CompletedNavigateInternal()))
+    }),
+  )
+}
 
 /** For paths without a language: the same page, at its URL in the app's language. */
-export const ReplaceUrl = ApplicationBlock.makeCommand("ReplaceUrl", {
+export class ReplaceUrl extends Command.Service<ReplaceUrl>()("app/ReplaceUrl", {
   args: { url: Schema.String },
-  messages: [Message.CompletedReplaceUrl],
-  handler: function* () {
-    return ({ url }) => replaceUrl(url).pipe(Effect.as(Message.CompletedReplaceUrl()))
-  },
-})
+  success: Message.cases.CompletedReplaceUrl,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      return ({ url }) =>
+        router.navigate(url, { replace: true }).pipe(Effect.as(Message.CompletedReplaceUrl()))
+    }),
+  )
+}
 
-export const LoadTranslations = ApplicationBlock.makeCommand("LoadTranslations", {
+export class LoadTranslations extends Command.Service<LoadTranslations>()("app/LoadTranslations", {
   args: { language: SupportedLanguage, requestNumber: Schema.Int },
-  messages: [Message.CompletedLoadTranslations, Message.FailedLoadTranslations],
-  handler: function* () {
-    const translations = yield* Translations
+  success: Schema.Union([
+    Message.cases.CompletedLoadTranslations,
+    Message.cases.FailedLoadTranslations,
+  ]),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const translations = yield* Translations
 
-    return ({ language, requestNumber }) =>
-      translations.load(language).pipe(
-        Effect.as(Message.CompletedLoadTranslations({ language, requestNumber })),
-        Effect.orElseSucceed(() => Message.FailedLoadTranslations({ language, requestNumber })),
-      )
+      return ({ language, requestNumber }) =>
+        translations.load(language).pipe(
+          Effect.as(Message.CompletedLoadTranslations({ language, requestNumber })),
+          Effect.orElseSucceed(() => Message.FailedLoadTranslations({ language, requestNumber })),
+        )
+    }),
+  )
+}
+
+export class SaveLanguagePreference extends Command.Service<SaveLanguagePreference>()(
+  "app/SaveLanguagePreference",
+  {
+    args: { language: SupportedLanguage },
+    success: Message.cases.CompletedSaveLanguagePreference,
   },
-})
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const store = yield* LanguagePreferenceStore
+      return ({ language }) =>
+        store.write(language).pipe(Effect.as(Message.CompletedSaveLanguagePreference()))
+    }),
+  )
+}
 
-export const SaveLanguagePreference = ApplicationBlock.makeCommand("SaveLanguagePreference", {
-  args: { language: SupportedLanguage },
-  messages: [Message.CompletedSaveLanguagePreference],
-  handler: function* () {
-    const store = yield* LanguagePreferenceStore
-    return ({ language }) =>
-      store.write(language).pipe(Effect.as(Message.CompletedSaveLanguagePreference()))
-  },
-})
-
-export const LoadExternal = ApplicationBlock.makeCommand("LoadExternal", {
+export class LoadExternal extends Command.Service<LoadExternal>()("app/LoadExternal", {
   args: { href: Schema.String },
-  messages: [Message.CompletedLoadExternal],
-  handler: function* () {
-    return ({ href }) => load(href).pipe(Effect.as(Message.CompletedLoadExternal()))
-  },
-})
+  success: Message.cases.CompletedLoadExternal,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const router = yield* Router.Router
+      return ({ href }) => router.load(href).pipe(Effect.as(Message.CompletedLoadExternal()))
+    }),
+  )
+}
 
-export const FocusSearchField = ApplicationBlock.makeCommand("FocusSearchField", {
-  messages: [Message.CompletedFocusSearchField],
-  handler: function* () {
-    return () =>
-      // The search page may have been left before it rendered.
-      Dom.focus(`#${SEARCH_FIELD_ID}`).pipe(
-        Effect.catchTag("ElementNotFound", () => Effect.void),
-        Effect.as(Message.CompletedFocusSearchField()),
-      )
-  },
-})
+export class FocusSearchField extends Command.Service<FocusSearchField>()("app/FocusSearchField", {
+  success: Message.cases.CompletedFocusSearchField,
+}) {
+  static readonly layer = this.toLayer(() =>
+    // The search page may have been left before it rendered.
+    Effect.sync(() => document.getElementById(SEARCH_FIELD_ID)?.focus()).pipe(
+      Effect.as(Message.CompletedFocusSearchField()),
+    ),
+  )
+}
 
-export const ReadToday = ApplicationBlock.makeCommand("ReadToday", {
-  messages: [Message.CompletedReadToday],
-  handler: function* () {
-    return () => DateTime.now.pipe(Effect.map((today) => Message.CompletedReadToday({ today })))
-  },
-})
+export class ReadToday extends Command.Service<ReadToday>()("app/ReadToday", {
+  success: Message.cases.CompletedReadToday,
+}) {
+  static readonly layer = this.toLayer(() =>
+    DateTime.now.pipe(Effect.map((today) => Message.CompletedReadToday({ today }))),
+  )
+}
 
 export const EffectsLayer = Layer.mergeAll(
   NavigateInternal.layer,
@@ -86,3 +111,27 @@ export const EffectsLayer = Layer.mergeAll(
   ReadToday.layer,
   FocusSearchField.layer,
 )
+
+export class SignOutAccount extends Command.Service<SignOutAccount>()(
+  "app/Gororobas/SignOutAccount",
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const session = yield* SessionAccess
+      return () => session.signOut
+    }),
+  )
+}
+
+export class RememberOpenedResult extends Command.Service<RememberOpenedResult>()(
+  "app/RememberOpenedResult",
+  { args: RecentSearch },
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const store = yield* RecentSearchesStore
+      return (search) =>
+        store.read.pipe(Effect.flatMap((recent) => store.write(addRecentSearch(recent, search))))
+    }),
+  )
+}

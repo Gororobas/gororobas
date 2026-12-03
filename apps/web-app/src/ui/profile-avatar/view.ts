@@ -1,9 +1,11 @@
 import { Recipe, Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { _parts, serializeVars } from "blobatar/internal"
 import { Option } from "effect"
-import { type Html, type HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
-import { styledAttributes } from "../pleat-attributes"
+import { svgContent } from "../svg-content"
 import { controlSize, radius } from "../theme"
 
 export type ProfileAvatarSize = "inline" | "compact" | "standard" | "large" | "profile"
@@ -35,28 +37,30 @@ export const profileAvatar = <Message>(
     maybePhotoUrl,
     size,
   }: Readonly<{ name: string; maybePhotoUrl: Option.Option<string>; size: ProfileAvatarSize }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   if (Option.isSome(maybePhotoUrl)) {
-    return h.img(styledAttributes([h.Src(maybePhotoUrl.value), h.Alt(name)], avatarStyle({ size })))
+    return h.img
+      .attr("src", String(maybePhotoUrl.value))
+      .attr("alt", String(name))
+      .pipe(css(avatarStyle({ size })))
   }
 
   const parts = _parts(name, { animate: "always" })
 
-  return h.svg(
-    styledAttributes(
-      [h.Xmlns("http://www.w3.org/2000/svg"), h.ViewBox("0 0 100 100"), h.AriaLabel(name)],
-      avatarStyle({ size }),
-      Style.make({ transform: "scale(1.25)" }),
-    ),
-    [
-      h.title([], [name]),
-      ...(parts.bg ? [h.path([h.D(parts.bg.d), h.Fill(parts.bg.fill)])] : []),
-      h.g([
-        h.Class(parts.cls ?? ""),
-        h.Attribute("style", serializeVars(parts.vars ?? {})),
-        h.InnerHTML(parts.inner),
-      ]),
-    ],
-  )
+  return h.svg
+    .attr("xmlns", "http://www.w3.org/2000/svg")
+    .attr("viewBox", "0 0 100 100")
+    .attr("aria-label", String(name))
+    .pipe(css(avatarStyle({ size }), Style.make({ transform: "scale(1.25)" })))
+    .children([
+      new Html.Element<Message>("title").children([name]),
+      ...(parts.bg
+        ? [h.path.attr("d", String(parts.bg.d)).attr("fill", String(parts.bg.fill))]
+        : []),
+      h.g
+        .class(parts.cls ?? "")
+        .attr("style", serializeVars(parts.vars ?? {}))
+        .children(svgContent(parts.inner)),
+    ])
 }

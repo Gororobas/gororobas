@@ -12,11 +12,13 @@ import {
 import type { MessageDescriptor } from "@lingui/core"
 import { msg, plural } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
 
-import { type LanguageInputs, languageNames } from "../../../../lib/language"
+import { languageNames } from "../../../../lib/language"
+import { matchLoaded } from "../../../../lib/load-result"
 import { type Translator, translatorFor } from "../../../../lib/translations"
 import { informationVisibilityLabels } from "../../../../lib/vocabulary"
 import { AppButton } from "../../../../ui/app-button"
@@ -25,7 +27,6 @@ import { ChoiceRow } from "../../../../ui/choice-row"
 import * as Icons from "../../../../ui/icons"
 import type { IconConfig } from "../../../../ui/icons"
 import { OptionCards } from "../../../../ui/option-cards"
-import { styledAttributes } from "../../../../ui/pleat-attributes"
 import { SectionCard } from "../../../../ui/section-card"
 import { borderWidth, radius, space, toneColors, tones } from "../../../../ui/theme"
 import {
@@ -33,13 +34,7 @@ import {
   type ProfileSettingsEditorViewBuilder,
 } from "./composition"
 import { Message } from "./message"
-import {
-  AccountDeletion,
-  type DeletionBlocker,
-  type Model,
-  type Setting,
-  SettingSave,
-} from "./model"
+import { AccountDeletion, type DeletionBlocker, type Setting, SettingSave } from "./model"
 
 type PersonProfileRow = typeof PersonProfileRowSchema.Type
 
@@ -90,19 +85,21 @@ const legendText = (
   { title, description }: Readonly<{ title: string; description: string }>,
   h: ViewBuilder,
 ) =>
-  h.legend(styledAttributes([], groupHeaderStyle), [
-    AppText.view({ element: "span", weight: "semibold", children: [title] }, h),
-    AppText.view(
-      { element: "span", appearance: "footnote", isMuted: true, children: [description] },
-      h,
-    ),
-  ])
+  h.legend
+    .pipe(css(groupHeaderStyle))
+    .children([
+      AppText.view({ element: "span", weight: "semibold", children: [title] }, h),
+      AppText.view(
+        { element: "span", appearance: "footnote", isMuted: true, children: [description] },
+        h,
+      ),
+    ])
 
 /** Where each setting says it saved, right below what changed. */
 const saveStatus = (
   { save, setting, i18n }: Readonly<{ save: SettingSave; setting: Setting; i18n: Translator }>,
   h: ViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const text = SettingSave.match(save, {
     Idle: () => "",
     Saving: (saving) => (saving.setting === setting ? i18n._(msg`Saving…`) : ""),
@@ -116,7 +113,7 @@ const saveStatus = (
       element: "p",
       appearance: "caption",
       tone: SettingSave.guards.Failed(save) ? "destructive" : "primary",
-      attributes: [h.Role("status"), h.Attribute("aria-live", "polite")],
+      attributes: { role: "status", "aria-live": "polite" },
       children: [text],
     },
     h,
@@ -125,7 +122,9 @@ const saveStatus = (
 
 // VISIBILITY
 
-const profileVisibilityIcons: Readonly<Record<ProfileVisibility, (config?: IconConfig) => Html>> = {
+const profileVisibilityIcons: Readonly<
+  Record<ProfileVisibility, (config?: IconConfig) => View.Content<typeof Message.Type>>
+> = {
   PUBLIC: Icons.globe,
   COMMUNITY: Icons.usersGroup,
 }
@@ -136,7 +135,7 @@ const profileVisibilityDescriptions: Readonly<Record<ProfileVisibility, MessageD
 }
 
 const bookmarksVisibilityIcons: Readonly<
-  Record<InformationVisibility, (config?: IconConfig) => Html>
+  Record<InformationVisibility, (config?: IconConfig) => View.Content<typeof Message.Type>>
 > = { PUBLIC: Icons.globe, COMMUNITY: Icons.usersGroup, PRIVATE: Icons.lock }
 
 const bookmarksVisibilityDescriptions: Readonly<Record<InformationVisibility, MessageDescriptor>> =
@@ -153,8 +152,8 @@ const visibilitySettings = (
     i18n,
   }: Readonly<{ profile: PersonProfileRow; save: SettingSave; i18n: Translator }>,
   h: ViewBuilder,
-): ReadonlyArray<Html> => [
-  h.fieldset(styledAttributes([], fieldsetStyle), [
+): ReadonlyArray<View.Content<typeof Message.Type>> => [
+  h.fieldset.pipe(css(fieldsetStyle)).children([
     legendText(
       {
         title: i18n._(msg`Who can see your profile`),
@@ -179,7 +178,7 @@ const visibilitySettings = (
     ),
     saveStatus({ save, setting: "ProfileVisibility", i18n }, h),
   ]),
-  h.fieldset(styledAttributes([], fieldsetStyle), [
+  h.fieldset.pipe(css(fieldsetStyle)).children([
     legendText(
       {
         title: i18n._(msg`Who can see what you save`),
@@ -213,8 +212,8 @@ const visibilitySettings = (
 const languageSetting = (
   { account, save, i18n }: Readonly<{ account: MyAccount; save: SettingSave; i18n: Translator }>,
   h: ViewBuilder,
-): Html =>
-  h.fieldset(styledAttributes([], fieldsetStyle), [
+): View.Content<typeof Message.Type> =>
+  h.fieldset.pipe(css(fieldsetStyle)).children([
     legendText(
       {
         title: i18n._(msg`Language`),
@@ -222,8 +221,7 @@ const languageSetting = (
       },
       h,
     ),
-    h.div(
-      styledAttributes([], rowStyle),
+    h.div.pipe(css(rowStyle)).children(
       ChoiceRow.choices(
         {
           options: SupportedLanguage.literals.map((language) => ({
@@ -241,9 +239,9 @@ const languageSetting = (
 const accountSetting = (
   { account, i18n }: Readonly<{ account: MyAccount; i18n: Translator }>,
   h: ViewBuilder,
-): Html =>
-  h.div(styledAttributes([], fieldsetStyle), [
-    h.div(styledAttributes([], groupHeaderStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(fieldsetStyle)).children([
+    h.div.pipe(css(groupHeaderStyle)).children([
       AppText.view(
         {
           element: "h3",
@@ -269,7 +267,7 @@ const accountSetting = (
         h,
       ),
     ]),
-    h.div(styledAttributes([], rowStyle), [
+    h.div.pipe(css(rowStyle)).children([
       AppButton.view(
         {
           mode: "outline",
@@ -298,7 +296,7 @@ const contentCounts = (
     i18n,
   }: Readonly<{ content: ProfileContent; organization?: OrganizationToDelete; i18n: Translator }>,
   h: ViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const counts = countProfileContent(content)
 
   const lines = [
@@ -338,24 +336,26 @@ const contentCounts = (
         ),
       ),
     onNonEmpty: (nonEmptyLines) =>
-      h.div(styledAttributes([], countsGroupStyle), [
-        lead(
-          i18n._(
-            name === undefined
-              ? msg`This permanently deletes your profile, and with it:`
-              : msg`It also deletes ${name}'s profile, and with it:`,
-          ),
-        ),
-        h.ul(
-          styledAttributes([], countsStyle),
-          nonEmptyLines.map((line) =>
-            h.li(
-              [],
-              [AppText.view({ element: "span", appearance: "footnote", children: [line] }, h)],
+      h.div
+        .pipe(css(countsGroupStyle))
+        .children([
+          lead(
+            i18n._(
+              name === undefined
+                ? msg`This permanently deletes your profile, and with it:`
+                : msg`It also deletes ${name}'s profile, and with it:`,
             ),
           ),
-        ),
-      ]),
+          h.ul
+            .pipe(css(countsStyle))
+            .children(
+              nonEmptyLines.map((line) =>
+                h.li.children([
+                  AppText.view({ element: "span", appearance: "footnote", children: [line] }, h),
+                ]),
+              ),
+            ),
+        ]),
   })
 }
 
@@ -365,7 +365,7 @@ const changedNotice = ({ i18n }: Readonly<{ i18n: Translator }>, h: ViewBuilder)
       element: "p",
       appearance: "footnote",
       tone: "destructive",
-      attributes: [h.Role("alert")],
+      attributes: { role: "alert" },
       children: [
         i18n._(
           msg`Something changed since you reviewed it, so nothing was deleted. Check again before confirming.`,
@@ -393,163 +393,167 @@ const cancelButton = (
 const deletion = (
   { deletion, i18n }: Readonly<{ deletion: AccountDeletion; i18n: Translator }>,
   h: ViewBuilder,
-): Html =>
-  h.div(styledAttributes([h.Attribute("aria-live", "polite")], dangerZoneStyle), [
-    AppText.view(
-      {
-        element: "h3",
-        appearance: "regular",
-        weight: "semibold",
-        tone: "destructive",
-        children: [i18n._(msg`Delete account`)],
-      },
-      h,
-    ),
-    ...AccountDeletion.match(deletion, {
-      Idle: () => [
-        muted(
-          i18n._(
-            msg`Deletes your profile and everything you've shared. Your edits to the encyclopedia stay, without your name. We'll show you what goes before anything is deleted.`,
-          ),
-          h,
-        ),
-        h.div(styledAttributes([], rowStyle), [
-          AppButton.view(
-            {
-              tone: "destructive",
-              mode: "outline",
-              size: "sm",
-              onClick: Message.ClickedDeleteAccount(),
-              children: [i18n._(msg`Delete my account…`)],
-            },
-            h,
-          ),
-        ]),
-      ],
-      Asking: () => [muted(i18n._(msg`Checking what deleting would remove…`), h)],
-      ConfirmingOrganizations: ({ organizations, hasChanged }) => [
-        ...(hasChanged ? [changedNotice({ i18n }, h)] : []),
-        AppText.view(
-          {
-            element: "p",
-            appearance: "footnote",
-            children: [
-              i18n._(
-                msg`You're the only member of ${plural(organizations.length, { one: "this organization", other: "these organizations" })}. Deleting your account deletes them and what they've shared, too:`,
-              ),
-            ],
-          },
-          h,
-        ),
-        h.ul(
-          styledAttributes([], countsStyle),
-          organizations.map(({ name }) =>
-            h.li(
-              [],
-              [AppText.view({ element: "span", appearance: "footnote", children: [name] }, h)],
+): View.Content<typeof Message.Type> =>
+  h.div
+    .attr("aria-live", "polite")
+    .pipe(css(dangerZoneStyle))
+    .children([
+      AppText.view(
+        {
+          element: "h3",
+          appearance: "regular",
+          weight: "semibold",
+          tone: "destructive",
+          children: [i18n._(msg`Delete account`)],
+        },
+        h,
+      ),
+      ...AccountDeletion.match(deletion, {
+        Idle: () => [
+          muted(
+            i18n._(
+              msg`Deletes your profile and everything you've shared. Your edits to the encyclopedia stay, without your name. We'll show you what goes before anything is deleted.`,
             ),
-          ),
-        ),
-        h.div(styledAttributes([], rowStyle), [
-          AppButton.view(
-            {
-              tone: "destructive",
-              size: "sm",
-              onClick: Message.ConfirmedDeleteOrganizations(),
-              children: [i18n._(msg`Delete them too`)],
-            },
             h,
           ),
-          cancelButton({ i18n, isDisabled: false }, h),
-        ]),
-      ],
-      ConfirmingContent: ({ scope, hasChanged }) => [
-        ...(hasChanged ? [changedNotice({ i18n }, h)] : []),
-        contentCounts({ content: scope.personalContent, i18n }, h),
-        ...scope.organizations.map((organization) =>
-          contentCounts({ content: organization.content, organization, i18n }, h),
-        ),
-        muted(i18n._(msg`This can't be undone.`), h),
-        h.div(styledAttributes([], rowStyle), [
-          AppButton.view(
-            {
-              tone: "destructive",
-              size: "sm",
-              onClick: Message.ConfirmedDeleteAccount(),
-              children: [i18n._(msg`Delete my account forever`)],
-            },
-            h,
-          ),
-          cancelButton({ i18n, isDisabled: false }, h),
-        ]),
-      ],
-      Deleting: () => [
-        muted(i18n._(msg`Deleting your account…`), h),
-        h.div(styledAttributes([], rowStyle), [cancelButton({ i18n, isDisabled: true }, h)]),
-      ],
-      Blocked: ({ blocker }) => [
-        AppText.view(
-          {
-            element: "p",
-            appearance: "footnote",
-            tone: "destructive",
-            attributes: [h.Role("alert")],
-            children: [i18n._(blockers[blocker])],
-          },
-          h,
-        ),
-        h.div(styledAttributes([], rowStyle), [cancelButton({ i18n, isDisabled: false }, h)]),
-      ],
-    }),
-  ])
-
-export const view = ProfileSettingsEditorComposition.makeView.withInputs<LanguageInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model: Model, { language }, h): Html => {
-    const i18n = translatorFor(language)
-
-    const failed = AppText.view(
-      {
-        element: "p",
-        appearance: "footnote",
-        tone: "destructive",
-        children: [i18n._(msg`Couldn't load your settings. Try again in a moment.`)],
-      },
-      h,
-    )
-
-    const loading = muted(i18n._(msg`Loading your settings…`), h)
-
-    return SectionCard.view(
-      {
-        title: i18n._(msg`Settings`),
-        icon: Icons.lock,
-        headingElement: "h2",
-        tone: "neutral",
-        children: [
-          h.div(styledAttributes([], settingsStyle), [
-            ...AsyncData.matchData(model.account, {
-              onEmpty: () => [loading],
-              onFailure: () => [failed],
-              onData: (account) => [languageSetting({ account, save: model.save, i18n }, h)],
-            }),
-            ...AsyncData.matchData(model.profile, {
-              onEmpty: () => [],
-              onFailure: () => (Option.isSome(AsyncData.getData(model.account)) ? [failed] : []),
-              onData: (profile) => visibilitySettings({ profile, save: model.save, i18n }, h),
-            }),
-            ...EffectArray.fromOption(
-              Option.map(AsyncData.getData(model.account), (account) =>
-                h.div(styledAttributes([], dividerStyle, settingsStyle), [
-                  accountSetting({ account, i18n }, h),
-                  deletion({ deletion: model.deletion, i18n }, h),
-                ]),
-              ),
+          h.div.pipe(css(rowStyle)).children([
+            AppButton.view(
+              {
+                tone: "destructive",
+                mode: "outline",
+                size: "sm",
+                onClick: Message.ClickedDeleteAccount(),
+                children: [i18n._(msg`Delete my account…`)],
+              },
+              h,
             ),
           ]),
         ],
-      },
-      h,
-    )
-  },
-)
+        Asking: () => [muted(i18n._(msg`Checking what deleting would remove…`), h)],
+        ConfirmingOrganizations: ({ organizations, hasChanged }) => [
+          ...(hasChanged ? [changedNotice({ i18n }, h)] : []),
+          AppText.view(
+            {
+              element: "p",
+              appearance: "footnote",
+              children: [
+                i18n._(
+                  msg`You're the only member of ${plural(organizations.length, { one: "this organization", other: "these organizations" })}. Deleting your account deletes them and what they've shared, too:`,
+                ),
+              ],
+            },
+            h,
+          ),
+          h.ul
+            .pipe(css(countsStyle))
+            .children(
+              organizations.map(({ name }) =>
+                h.li.children([
+                  AppText.view({ element: "span", appearance: "footnote", children: [name] }, h),
+                ]),
+              ),
+            ),
+          h.div.pipe(css(rowStyle)).children([
+            AppButton.view(
+              {
+                tone: "destructive",
+                size: "sm",
+                onClick: Message.ConfirmedDeleteOrganizations(),
+                children: [i18n._(msg`Delete them too`)],
+              },
+              h,
+            ),
+            cancelButton({ i18n, isDisabled: false }, h),
+          ]),
+        ],
+        ConfirmingContent: ({ scope, hasChanged }) => [
+          ...(hasChanged ? [changedNotice({ i18n }, h)] : []),
+          contentCounts({ content: scope.personalContent, i18n }, h),
+          ...scope.organizations.map((organization) =>
+            contentCounts({ content: organization.content, organization, i18n }, h),
+          ),
+          muted(i18n._(msg`This can't be undone.`), h),
+          h.div.pipe(css(rowStyle)).children([
+            AppButton.view(
+              {
+                tone: "destructive",
+                size: "sm",
+                onClick: Message.ConfirmedDeleteAccount(),
+                children: [i18n._(msg`Delete my account forever`)],
+              },
+              h,
+            ),
+            cancelButton({ i18n, isDisabled: false }, h),
+          ]),
+        ],
+        Deleting: () => [
+          muted(i18n._(msg`Deleting your account…`), h),
+          h.div.pipe(css(rowStyle)).children([cancelButton({ i18n, isDisabled: true }, h)]),
+        ],
+        Blocked: ({ blocker }) => [
+          AppText.view(
+            {
+              element: "p",
+              appearance: "footnote",
+              tone: "destructive",
+              attributes: { role: "alert" },
+              children: [i18n._(blockers[blocker])],
+            },
+            h,
+          ),
+          h.div.pipe(css(rowStyle)).children([cancelButton({ i18n, isDisabled: false }, h)]),
+        ],
+      }),
+    ])
+
+export const view = ProfileSettingsEditorComposition.view((h, model) => {
+  const { language } = h.props
+
+  const i18n = translatorFor(language)
+
+  const failed = AppText.view(
+    {
+      element: "p",
+      appearance: "footnote",
+      tone: "destructive",
+      children: [i18n._(msg`Couldn't load your settings. Try again in a moment.`)],
+    },
+    h,
+  )
+
+  const loading = muted(i18n._(msg`Loading your settings…`), h)
+
+  return SectionCard.view(
+    {
+      title: i18n._(msg`Settings`),
+      icon: Icons.lock,
+      headingElement: "h2",
+      tone: "neutral",
+      children: [
+        h.div.pipe(css(settingsStyle)).children([
+          ...matchLoaded(model.account, {
+            onEmpty: () => [loading],
+            onFailure: () => [failed],
+            onData: (account) => [languageSetting({ account, save: model.save, i18n }, h)],
+          }),
+          ...matchLoaded(model.profile, {
+            onEmpty: () => [],
+            onFailure: () => (Option.isSome(AsyncResult.value(model.account)) ? [failed] : []),
+            onData: (profile) => visibilitySettings({ profile, save: model.save, i18n }, h),
+          }),
+          ...EffectArray.fromOption(
+            Option.map(AsyncResult.value(model.account), (account) =>
+              h.div
+                .pipe(css(dividerStyle, settingsStyle))
+                .children([
+                  accountSetting({ account, i18n }, h),
+                  deletion({ deletion: model.deletion, i18n }, h),
+                ]),
+            ),
+          ),
+        ]),
+      ],
+    },
+    h,
+  )
+})

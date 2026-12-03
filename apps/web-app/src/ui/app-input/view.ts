@@ -1,8 +1,9 @@
 import { Style, When } from "@pleat/core"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppText } from "../app-text"
-import { styledAttributes } from "../pleat-attributes"
 import {
   borderWidth,
   controlSize,
@@ -57,34 +58,36 @@ const prefixStyle = Style.make({
 })
 
 export interface AppInputConfig<Message> {
-  /** The input's attributes, such as the ones `@foldkit/ui`'s Input gives `toView`. */
-  readonly attributes: ReadonlyArray<Attribute<Message> | ChildAttribute>
+  /** The text control with its value, attributes and events. */
+  readonly input: Html.Tags<Message>["input"]
   /** Fixed text shown before the value, such as `@` for handles. */
   readonly prefix?: string
   readonly styles?: ReadonlyArray<Style.Style>
 }
 
 /** A single-line text control. */
-export const view = <Message>(config: AppInputConfig<Message>, h: HtmlBuilder<Message>): Html => {
-  const input = h.input(
-    styledAttributes(
-      config.attributes,
+export const view = <Message>(
+  config: AppInputConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const input = config.input.pipe(
+    css(
       textControlStyle,
       inputStyle,
-      ...(config.prefix === undefined ? [] : [prefixedInputStyle]),
+      config.prefix !== undefined && prefixedInputStyle,
       ...(config.styles ?? []),
     ),
   )
 
   return config.prefix === undefined
     ? input
-    : h.div(styledAttributes([], prefixWrapperStyle), [
+    : h.div.pipe(css(prefixWrapperStyle)).children([
         AppText.view(
           {
             element: "span",
             appearance: "footnote",
             isMuted: true,
-            attributes: [h.AriaHidden(true)],
+            attributes: { "aria-hidden": "true" },
             styles: [prefixStyle],
             children: [config.prefix],
           },

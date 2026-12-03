@@ -1,9 +1,8 @@
-import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { HashMap, Option } from "effect"
-import { AsyncData, Update } from "foldkit"
-import { initAndAppend } from "foldkit/binding"
-import { modifyFields } from "foldkit/struct"
+import { AsyncResult } from "effect/reactivity"
+import { UiStruct } from "effect/ui"
 
+import { isRefreshing } from "../../lib/load-result"
 import {
   CHILD_PLACES_PAGE_SIZE,
   LoadBookmarkers,
@@ -11,134 +10,158 @@ import {
   LoadPublications,
   SaveBookmark,
 } from "./command"
-import { AttributionsBinding, BookmarkPickerBinding, WikiArticleComposition } from "./composition"
-import { makeFieldsStep, makeStep } from "./definition"
-import {
-  BookmarkSaving,
-  BookmarkerResults,
-  ChildPlaceResults,
-  ContributorResults,
-  CultivarResults,
-  PageResult,
-  PublicationResults,
-  RelatedResults,
-} from "./model"
-import { articlePhotos } from "./view/photos"
+import { WikiArticleComposition } from "./composition"
+import { BookmarkSaving } from "./model"
 
-export const update = WikiArticleComposition.makeUpdate.withContext(
-  (language: SupportedLanguage) => ({
-    SucceededLoadPage: (model, { page }) =>
-      Update.combineSteps([
-        makeStep((stepModel) => ({
-          model: modifyFields(stepModel, {
-            pageAsyncData: () => PageResult.Success({ data: page }),
-          }),
-          commands: [LoadPublications({ wikiArticleId: page.id, language })],
-        })),
-        ...articlePhotos(page).map(({ creditId }) =>
-          makeStep((stepModel) =>
-            initAndAppend(AttributionsBinding, stepModel, {
-              key: creditId,
-              args: [{ id: creditId }],
-            }),
-          ),
-        ),
-      ])(model),
-    FailedLoadPage: makeFieldsStep.fromMessage(({ error }) => ({
-      pageAsyncData: () => PageResult.Failure({ error }),
-      publicationsAsyncData: () => PublicationResults.Idle(),
-    })),
-    SucceededLoadRelated: makeFieldsStep.fromMessage(({ articles }) => ({
-      relatedAsyncData: () => RelatedResults.Success({ data: articles }),
-    })),
-    FailedLoadRelated: makeFieldsStep.fromMessage(({ error }) => ({
-      relatedAsyncData: () => RelatedResults.Failure({ error }),
-    })),
-    SucceededLoadBookmarkers: makeFieldsStep.fromMessage(({ bookmarkers }) => ({
-      bookmarkersAsyncData: () => BookmarkerResults.Success({ data: bookmarkers }),
-    })),
-    FailedLoadBookmarkers: makeFieldsStep.fromMessage(({ error }) => ({
-      bookmarkersAsyncData: () => BookmarkerResults.Failure({ error }),
-    })),
-    SucceededLoadCultivars: makeFieldsStep.fromMessage(({ cultivars }) => ({
-      cultivarsAsyncData: () => CultivarResults.Success({ data: cultivars }),
-    })),
-    FailedLoadCultivars: makeFieldsStep.fromMessage(({ error }) => ({
-      cultivarsAsyncData: () => CultivarResults.Failure({ error }),
-    })),
-    SucceededLoadChildPlaces: makeFieldsStep.fromMessage(({ page }) => ({
+export const update = WikiArticleComposition.update({
+  ChangedOverlay: ($, { overlay }) => $.evolve({ overlay }),
+  SucceededLoadPage: ($, { page }) =>
+    $.evolve({
+      pageAsyncData: AsyncResult.success(page),
+    }).run(LoadPublications.make({ wikiArticleId: page.id, language: $.props.language })),
+  FailedLoadPage: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      pageAsyncData: () => AsyncResult.fail(error),
+      publicationsAsyncData: () => AsyncResult.initial(),
+    })
+  },
+  SucceededLoadRelated: ($, message) => {
+    const { articles } = message
+    return $.evolve({
+      relatedAsyncData: () => AsyncResult.success(articles),
+    })
+  },
+  FailedLoadRelated: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      relatedAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  SucceededLoadBookmarkers: ($, message) => {
+    const { bookmarkers } = message
+    return $.evolve({
+      bookmarkersAsyncData: () => AsyncResult.success(bookmarkers),
+    })
+  },
+  FailedLoadBookmarkers: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      bookmarkersAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  SucceededLoadCultivars: ($, message) => {
+    const { cultivars } = message
+    return $.evolve({
+      cultivarsAsyncData: () => AsyncResult.success(cultivars),
+    })
+  },
+  FailedLoadCultivars: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      cultivarsAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  SucceededLoadChildPlaces: ($, message) => {
+    const { page } = message
+
+    return $.evolve({
       childPlacesAsyncData: (current) =>
-        ChildPlaceResults.Success({
-          data: Option.match(AsyncData.getData(current), {
+        AsyncResult.success(
+          Option.match(AsyncResult.value(current), {
             onNone: () => page,
             onSome: (loaded) => ({ ...page, places: [...loaded.places, ...page.places] }),
           }),
-        }),
-    })),
-    FailedLoadChildPlaces: makeFieldsStep.fromMessage(({ error }) => ({
-      childPlacesAsyncData: (current) =>
-        Option.match(AsyncData.getData(current), {
-          onNone: () => ChildPlaceResults.Failure({ error }),
-          onSome: (data) => ChildPlaceResults.Stale({ error, data }),
-        }),
-    })),
-    ClickedLoadMoreChildPlaces: (model) =>
-      Option.match(
-        Option.filter(
-          AsyncData.getData(model.childPlacesAsyncData),
-          (loaded) =>
-            !AsyncData.isRefreshing(model.childPlacesAsyncData) &&
-            loaded.places.length < loaded.totalCount,
         ),
-        {
-          onNone: () => ({ model }),
-          onSome: (loaded) => ({
-            model: modifyFields(model, {
-              childPlacesAsyncData: () => ChildPlaceResults.Refreshing({ data: loaded }),
-            }),
-            commands: [
-              LoadChildPlaces({
-                lookup: model.lookup,
-                language,
-                currentPage: Math.floor(loaded.places.length / CHILD_PLACES_PAGE_SIZE),
-              }),
-            ],
-          }),
-        },
+    })
+  },
+  FailedLoadChildPlaces: ($, message) => {
+    const { error } = message
+
+    return $.evolve({
+      childPlacesAsyncData: (current) =>
+        Option.match(AsyncResult.value(current), {
+          onNone: () => AsyncResult.fail(error),
+          onSome: (data) =>
+            AsyncResult.fail(error, { previousSuccess: Option.some(AsyncResult.success(data)) }),
+        }),
+    })
+  },
+  ClickedLoadMoreChildPlaces: ($) => {
+    const model = $.model
+    const { language } = $.props
+
+    const next = Option.match(
+      Option.filter(
+        AsyncResult.value(model.childPlacesAsyncData),
+        (loaded) =>
+          !isRefreshing(model.childPlacesAsyncData) && loaded.places.length < loaded.totalCount,
       ),
-    SucceededLoadContributors: makeFieldsStep.fromMessage(({ contributors }) => ({
-      contributorsAsyncData: () => ContributorResults.Success({ data: contributors }),
-    })),
-    FailedLoadContributors: makeFieldsStep.fromMessage(({ error }) => ({
-      contributorsAsyncData: () => ContributorResults.Failure({ error }),
-    })),
-    SucceededLoadPublications: makeFieldsStep.fromMessage(({ publications }) => ({
-      publicationsAsyncData: () => PublicationResults.Success({ data: publications }),
-    })),
-    FailedLoadPublications: makeFieldsStep.fromMessage(({ error }) => ({
-      publicationsAsyncData: () => PublicationResults.Failure({ error }),
-    })),
-    UpdatedViewerBookmarks: makeFieldsStep.fromMessage(({ bookmarks }) => ({
+      {
+        onNone: () => ({ model }),
+        onSome: (loaded) => ({
+          model: UiStruct.evolve(model, {
+            childPlacesAsyncData: () => AsyncResult.success(loaded, { waiting: true }),
+          }),
+          commands: [
+            LoadChildPlaces.make({
+              lookup: model.lookup,
+              language,
+              currentPage: Math.floor(loaded.places.length / CHILD_PLACES_PAGE_SIZE),
+            }),
+          ],
+        }),
+      },
+    )
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  SucceededLoadContributors: ($, message) => {
+    const { contributors } = message
+    return $.evolve({
+      contributorsAsyncData: () => AsyncResult.success(contributors),
+    })
+  },
+  FailedLoadContributors: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      contributorsAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  SucceededLoadPublications: ($, message) => {
+    const { publications } = message
+    return $.evolve({
+      publicationsAsyncData: () => AsyncResult.success(publications),
+    })
+  },
+  FailedLoadPublications: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      publicationsAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  UpdatedViewerBookmarks: ($, message) => {
+    const { bookmarks } = message
+    return $.evolve({
       viewerBookmarks: () => bookmarks,
-    })),
-    // Choosing closes the popover or drawer that offered the choice.
-    SelectedBookmarkState: (model, { maybeState }) =>
-      Update.combineSteps(
-        BookmarkSaving.guards.Saving(model.bookmarkSaving)
-          ? []
-          : [
-              makeStep((current) => ({
-                model: modifyFields(current, { bookmarkSaving: () => BookmarkSaving.Saving() }),
-                commands: [SaveBookmark({ lookup: current.lookup, maybeState })],
-              })),
-              BookmarkPickerBinding.requestClose(),
-            ],
-      )(model),
-    SucceededSaveBookmark: (model, { maybeState }) => ({
-      model: modifyFields(model, {
+    })
+  },
+  // Choosing closes the popover or drawer that offered the choice.
+  SelectedBookmarkState: ($, { maybeState }) =>
+    BookmarkSaving.guards.Saving($.model.bookmarkSaving)
+      ? $.model
+      : $.evolve({ bookmarkSaving: BookmarkSaving.Saving(), overlay: null }).run(
+          SaveBookmark.make({ lookup: $.model.lookup, maybeState }),
+        ),
+  SucceededSaveBookmark: ($, message) => {
+    const model = $.model
+    const { maybeState } = message
+
+    return $.set(
+      UiStruct.evolve(model, {
         bookmarkSaving: () => BookmarkSaving.Idle(),
         viewerBookmarks: (bookmarks) =>
-          Option.match(AsyncData.getData(model.pageAsyncData), {
+          Option.match(AsyncResult.value(model.pageAsyncData), {
             onNone: () => bookmarks,
             onSome: (page) =>
               Option.match(maybeState, {
@@ -147,25 +170,42 @@ export const update = WikiArticleComposition.makeUpdate.withContext(
               }),
           }),
       }),
-      commands: [LoadBookmarkers({ lookup: model.lookup })],
-    }),
-    FailedSaveBookmark: makeFieldsStep.fromMessage(({ error }) => ({
+    ).run(LoadBookmarkers.make({ lookup: model.lookup }))
+  },
+  FailedSaveBookmark: ($, message) => {
+    const { error } = message
+    return $.evolve({
       bookmarkSaving: () => BookmarkSaving.Failed({ error }),
-    })),
-    ClickedBookmarkerFilter: makeFieldsStep.fromMessage(({ maybeState }) => ({
+    })
+  },
+  ClickedBookmarkerFilter: ($, message) => {
+    const { maybeState } = message
+    return $.evolve({
       maybeBookmarkerFilter: () => maybeState,
-    })),
-    ClickedRelatedKindFilter: makeFieldsStep.fromMessage(({ maybeKind }) => ({
+    })
+  },
+  ClickedRelatedKindFilter: ($, message) => {
+    const { maybeKind } = message
+    return $.evolve({
       maybeRelatedKindFilter: () => maybeKind,
-    })),
-    ClickedPhotoCategoryFilter: makeFieldsStep.fromMessage(({ maybeCategory }) => ({
+    })
+  },
+  ClickedPhotoCategoryFilter: ($, message) => {
+    const { maybeCategory } = message
+    return $.evolve({
       maybePhotoCategoryFilter: () => maybeCategory,
-    })),
-    ClickedPublicationKindFilter: makeFieldsStep.fromMessage(({ maybeKind }) => ({
+    })
+  },
+  ClickedPublicationKindFilter: ($, message) => {
+    const { maybeKind } = message
+    return $.evolve({
       maybePublicationKindFilter: () => maybeKind,
-    })),
-    ChangedPhotoColumnCount: makeFieldsStep.fromMessage(({ columnCount }) => ({
+    })
+  },
+  ChangedPhotoColumnCount: ($, message) => {
+    const { columnCount } = message
+    return $.evolve({
       photoColumnCount: () => columnCount,
-    })),
-  }),
-)
+    })
+  },
+})

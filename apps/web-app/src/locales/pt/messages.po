@@ -932,6 +932,7 @@ msgid "Global Biodiversity Information Facility, an open network of biodiversity
 msgstr "Global Biodiversity Information Facility, rede aberta de dados sobre biodiversidade. A classificação segue o Catálogo da Vida, e cada foto mantém sua própria licença e autoria."
 
 #: src/app/view.ts
+#: src/blocks/search/view.ts
 msgid "Gororobas: home"
 msgstr "Gororobas: início"
 
@@ -1400,6 +1401,7 @@ msgid "Machinery"
 msgstr "Maquinário"
 
 #: src/app/view.ts
+#: src/blocks/search/view.ts
 msgid "Main navigation"
 msgstr "Navegação principal"
 
@@ -1613,7 +1615,7 @@ msgstr "Só você."
 
 #: src/blocks/profile-editor/blocks/profile-locations-editor/view.ts
 msgid "Only you. It helps Gororobas show you what's relevant."
-msgstr "Só você. Ajuda a Gororobas a te mostrar o que é relevante."
+msgstr "Só você. Ajuda o Gororobas a te mostrar o que é relevante."
 
 #: src/app/view.ts
 msgid "Open search"

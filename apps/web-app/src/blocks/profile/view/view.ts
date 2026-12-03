@@ -2,13 +2,14 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { MessageDescriptor } from "@lingui/core"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { type DateTime, Match, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { type ProfileTab, profileUrl, searchUrl, wikiArticleUrl } from "../../../app/route"
 import { peopleScope } from "../../../app/search-query"
 import type { LanguageInputs } from "../../../lib/language"
+import { matchLoaded } from "../../../lib/load-result"
 import { translatorFor } from "../../../lib/translations"
 import { imageUrl } from "../../../media-urls"
 import { AppText } from "../../../ui/app-text"
@@ -16,13 +17,13 @@ import { EmptyState } from "../../../ui/empty-state"
 import * as Icons from "../../../ui/icons"
 import type { IconConfig } from "../../../ui/icons"
 import { LoadingState } from "../../../ui/loading-state"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { profileAvatar } from "../../../ui/profile-avatar/view"
 import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import { pageColumnBleedStyle, pageColumnStyle } from "../../../ui/styles/page-column"
 import { TabNavigation } from "../../../ui/tab-navigation"
 import { borderWidth, breakpoint, space, toneColors, tones, toneStyle } from "../../../ui/theme"
 import { ProfileComposition, type ProfileViewBuilder } from "../composition"
+import { Message } from "../message"
 import * as Collections from "./collections"
 import * as Home from "./home"
 import { type Page } from "./shared"
@@ -69,7 +70,11 @@ const locationLinkStyle = Style.make({
 const statusStyle = Style.make({ paddingBlock: space[6] })
 
 const tabEntries: ReadonlyArray<
-  readonly [ProfileTab, MessageDescriptor, (config?: IconConfig) => Html]
+  readonly [
+    ProfileTab,
+    MessageDescriptor,
+    (config?: IconConfig) => View.Content<typeof Message.Type>,
+  ]
 > = [
   ["Home", msg({ message: "Home", context: "profile tab" }), Icons.home],
   ["Publications", msg`Publications`, Icons.clipboard],
@@ -82,7 +87,7 @@ const tabEntries: ReadonlyArray<
 const location = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: ProfileViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   page.location === null
     ? []
     : [
@@ -95,20 +100,18 @@ const location = (
               Icons.mapPoint({ size: "sm" }),
               page.location.placeHandle === null
                 ? page.location.text
-                : h.a(
-                    styledAttributes(
-                      [
-                        h.Href(
-                          wikiArticleUrl(language, {
-                            kind: "PLACE",
-                            handle: page.location.placeHandle,
-                          }),
-                        ),
-                      ],
-                      locationLinkStyle,
-                    ),
-                    [page.location.text],
-                  ),
+                : h.a
+                    .attr(
+                      "href",
+                      String(
+                        wikiArticleUrl(language, {
+                          kind: "PLACE",
+                          handle: page.location.placeHandle,
+                        }),
+                      ),
+                    )
+                    .pipe(css(locationLinkStyle))
+                    .children([page.location.text]),
             ],
           },
           h,
@@ -118,13 +121,13 @@ const location = (
 const header = (
   { language, page, tab }: Readonly<{ language: SupportedLanguage; page: Page; tab: ProfileTab }>,
   h: ProfileViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const { name } = page
 
-  return h.div(styledAttributes([], headerBandStyle, toneStyle("primary")), [
-    h.header(styledAttributes([], pageColumnStyle, headerStyle), [
-      h.div(styledAttributes([], identityStyle), [
+  return h.div.pipe(css(headerBandStyle, toneStyle("primary"))).children([
+    h.header.pipe(css(pageColumnStyle, headerStyle)).children([
+      h.div.pipe(css(identityStyle)).children([
         profileAvatar(
           {
             name: page.name,
@@ -135,7 +138,7 @@ const header = (
           },
           h,
         ),
-        h.div(styledAttributes([], identityTextStyle), [
+        h.div.pipe(css(identityTextStyle)).children([
           AppText.view(
             {
               element: "h1",
@@ -176,72 +179,69 @@ export type ViewInputs = LanguageInputs &
     maybeToday: Option.Option<DateTime.Utc>
   }>
 
-export const view = ProfileComposition.makeView.withInputs<ViewInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, { language, tab, maybeToday }, h): Html =>
-    AsyncData.matchData(model.pageAsyncData, {
-      onEmpty: () =>
-        LoadingState.page(
-          { label: translatorFor(language)._(msg`Loading profile`), media: "round" },
-          h,
-        ),
-      onFailure: (error) =>
-        h.div(styledAttributes([], pageColumnStyle, statusStyle), [
-          error.cause === "NotFound"
-            ? EmptyState.view(
-                {
-                  icon: Icons.user,
-                  title: translatorFor(language)._(msg`We couldn't find this profile`),
-                  maybeDescription: Option.some(
-                    translatorFor(language)._(
-                      msg`It may have moved to another address, or not be visible to you.`,
-                    ),
+export const view = ProfileComposition.view((h, model) => {
+  const { language, tab, maybeToday } = h.props
+
+  return matchLoaded(model.pageAsyncData, {
+    onEmpty: () =>
+      LoadingState.page(
+        { label: translatorFor(language)._(msg`Loading profile`), media: "round" },
+        h,
+      ),
+    onFailure: (error) =>
+      h.div.pipe(css(pageColumnStyle, statusStyle)).children([
+        error.cause === "NotFound"
+          ? EmptyState.view(
+              {
+                icon: Icons.user,
+                title: translatorFor(language)._(msg`We couldn't find this profile`),
+                maybeDescription: Option.some(
+                  translatorFor(language)._(
+                    msg`It may have moved to another address, or not be visible to you.`,
                   ),
-                  maybeAction: Option.some({
-                    label: translatorFor(language)._(msg`Search people`),
-                    href: searchUrl(language, { scope: peopleScope() }),
-                  }),
-                  size: "roomy",
-                },
-                h,
-              )
-            : EmptyState.view(
-                {
-                  icon: Icons.alertCircle,
-                  title: translatorFor(language)._(msg`Couldn't load the profile right now`),
-                  maybeDescription: Option.some(
-                    translatorFor(language)._(msg`Try reloading the page in a moment.`),
-                  ),
-                  size: "roomy",
-                },
-                h,
-              ),
+                ),
+                maybeAction: Option.some({
+                  label: translatorFor(language)._(msg`Search people`),
+                  href: searchUrl(language, { scope: peopleScope() }),
+                }),
+                size: "roomy",
+              },
+              h,
+            )
+          : EmptyState.view(
+              {
+                icon: Icons.alertCircle,
+                title: translatorFor(language)._(msg`Couldn't load the profile right now`),
+                maybeDescription: Option.some(
+                  translatorFor(language)._(msg`Try reloading the page in a moment.`),
+                ),
+                size: "roomy",
+              },
+              h,
+            ),
+      ]),
+    onData: (page) =>
+      h.article.children([
+        header({ language, page, tab }, h),
+        h.div.pipe(css(pageColumnStyle)).children([
+          Match.value(tab).pipe(
+            Match.withReturnType<View.Content<typeof Message.Type>>(),
+            Match.when("Home", () => Home.view({ model, language, page, maybeToday }, h)),
+            Match.when("Publications", () =>
+              Collections.publications({ model, language, page, maybeToday }, h),
+            ),
+            Match.when("Photos", () =>
+              Collections.photos({ model, language, page, maybeToday }, h),
+            ),
+            Match.when("Contributions", () =>
+              Collections.contributions({ model, language, page, maybeToday }, h),
+            ),
+            Match.when("Bookmarks", () =>
+              Collections.bookmarks({ model, language, page, maybeToday }, h),
+            ),
+            Match.exhaustive,
+          ),
         ]),
-      onData: (page) =>
-        h.article(
-          [],
-          [
-            header({ language, page, tab }, h),
-            h.div(styledAttributes([], pageColumnStyle), [
-              Match.value(tab).pipe(
-                Match.withReturnType<Html>(),
-                Match.when("Home", () => Home.view({ model, language, page, maybeToday }, h)),
-                Match.when("Publications", () =>
-                  Collections.publications({ model, language, page, maybeToday }, h),
-                ),
-                Match.when("Photos", () =>
-                  Collections.photos({ model, language, page, maybeToday }, h),
-                ),
-                Match.when("Contributions", () =>
-                  Collections.contributions({ model, language, page, maybeToday }, h),
-                ),
-                Match.when("Bookmarks", () =>
-                  Collections.bookmarks({ model, language, page, maybeToday }, h),
-                ),
-                Match.exhaustive,
-              ),
-            ]),
-          ],
-        ),
-    }),
-)
+      ]),
+  })
+})

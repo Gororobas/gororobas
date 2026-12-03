@@ -1,8 +1,13 @@
-import { foldkit } from "@foldkit/vite-plugin"
 import { lingui } from "@lingui/vite-plugin"
 import { defineConfig, loadEnv } from "vite"
 
 import { offlineShell } from "./offline-shell-plugin.ts"
+
+// Pleat still imports the retired @effect/ui packages.
+export const pleatEffectUiAliases = [
+  { find: /^@effect\/ui-kit$/, replacement: "effect/ui/kit" },
+  { find: /^@effect\/ui(\/.*)?$/, replacement: "effect/ui$1" },
+]
 
 export default defineConfig(({ mode }) => {
   // Separate ports let several app instances (e.g. one per agent worktree) run side by side.
@@ -11,7 +16,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      foldkit(),
       lingui({ cwd: import.meta.dirname, macroTransform: true, failOnMissing: true }),
       offlineShell(),
     ],
@@ -34,6 +38,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       conditions: ["@pleat/source"],
       alias: [
+        ...pleatEffectUiAliases,
         {
           find: /^@gororobas\/domain(\/.*)?$/,
           replacement: new URL("../../packages/domain/src", import.meta.url).pathname + "$1",

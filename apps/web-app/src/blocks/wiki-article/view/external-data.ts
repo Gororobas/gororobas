@@ -2,17 +2,18 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { BookEdition, ExternalLink } from "@gororobas/domain/wiki/domain"
 import { msg, plural } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option, Order } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { languageName } from "../../../lib/language"
 import { type Translator, translatorFor } from "../../../lib/translations"
 import { AppText } from "../../../ui/app-text"
 import * as Icons from "../../../ui/icons"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { SectionCard } from "../../../ui/section-card"
 import { borderWidth, space, toneColors } from "../../../ui/theme"
 import type { WikiArticleViewBuilder } from "../composition"
+import { Message } from "../message"
 import type { Model } from "../model"
 import {
   attribution,
@@ -51,15 +52,13 @@ const byLanguageName = (readerLanguage: SupportedLanguage) =>
 const wikipediaLink = (
   { link, label }: Readonly<{ link: ExternalLink; label: string }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.keyed("a")(
-    link.language,
-    styledAttributes(
-      [...externalLinkAttributes(link.url, h), h.Attribute("hreflang", link.language)],
-      linkStyle,
-    ),
-    [Icons.link({ size: "sm" }), label],
-  )
+): View.Content<typeof Message.Type> =>
+  h.a
+    .key(link.language)
+    .attrs(externalLinkAttributes(link.url))
+    .attr("hreflang", link.language)
+    .pipe(css(linkStyle))
+    .children(Icons.link({ size: "sm" }), label)
 
 /**
  * Where to read more, in the overview: the reader's language when Wikipedia has it, or else every
@@ -68,7 +67,7 @@ const wikipediaLink = (
 export const wikipediaFact = (
   { page, language, i18n }: LanguageState & Readonly<{ page: Page }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const links = page.externalData.wikipediaLinks
   const title = i18n._(msg`Wikipedia`)
 
@@ -97,12 +96,13 @@ export const wikipediaFact = (
                   maybeDescription: Option.some(
                     i18n._(msg`No article in ${readerLanguageName} yet`),
                   ),
-                  content: h.div(
-                    styledAttributes([], linkListStyle),
-                    others.map((link) =>
-                      wikipediaLink({ link, label: languageName(link.language, language) }, h),
+                  content: h.div
+                    .pipe(css(linkListStyle))
+                    .children(
+                      others.map((link) =>
+                        wikipediaLink({ link, label: languageName(link.language, language) }, h),
+                      ),
                     ),
-                  ),
                 },
                 h,
               ),
@@ -144,7 +144,7 @@ const editionDetails = ({
 export const editions = (
   { model, language, page }: SectionState,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const i18n = translatorFor(language)
 
   return EffectArray.match(page.externalData.bookEditions, {
@@ -156,26 +156,29 @@ export const editions = (
           icon: Icons.book,
           actions: attribution({ model, language, page, section: "Editions" }, h),
           children: [
-            h.div(
-              styledAttributes([], editionListStyle),
+            h.div.pipe(css(editionListStyle)).children(
               all.map((edition) =>
-                h.keyed("article")(edition.externalId, styledAttributes([], editionStyle), [
-                  AppText.view({ element: "h3", weight: "semibold", children: [edition.title] }, h),
-                  h.dl(
-                    styledAttributes([], detailListStyle),
-                    editionDetails({ edition, language, i18n }).flatMap(([term, value]) => [
-                      h.dt(styledAttributes([], termStyle), [term]),
-                      h.dd(styledAttributes([], definitionStyle), [value]),
-                    ]),
-                  ),
-                  h.a(
-                    styledAttributes(
-                      externalLinkAttributes(edition.sourceUrl, h),
-                      externalLinkStyle,
+                h.article
+                  .key(edition.externalId)
+                  .pipe(css(editionStyle))
+                  .children([
+                    AppText.view(
+                      { element: "h3", weight: "semibold", children: [edition.title] },
+                      h,
                     ),
-                    [i18n._(msg`See on Google Books`), Icons.arrowRight({ size: "sm" })],
-                  ),
-                ]),
+                    h.dl
+                      .pipe(css(detailListStyle))
+                      .children(
+                        editionDetails({ edition, language, i18n }).flatMap(([term, value]) => [
+                          h.dt.pipe(css(termStyle)).children([term]),
+                          h.dd.pipe(css(definitionStyle)).children([value]),
+                        ]),
+                      ),
+                    h.a
+                      .attrs(externalLinkAttributes(edition.sourceUrl))
+                      .pipe(css(externalLinkStyle))
+                      .children(i18n._(msg`See on Google Books`), Icons.arrowRight({ size: "sm" })),
+                  ]),
               ),
             ),
           ],

@@ -1,1 +1,1 @@
-export { WikiArticleDebugBlock, layer } from "./wiki-article-debug"
+export { WikiArticleDebug, layer } from "./wiki-article-debug"

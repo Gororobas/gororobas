@@ -1,9 +1,10 @@
 import { Recipe, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import * as Icons from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { tones } from "../theme"
 
 const thumbnailStyle = Recipe.make({
@@ -40,18 +41,18 @@ export const view = <Message>(
     alt: string
     size?: "xs" | "sm" | "md" | "lg"
   }>,
-  h: HtmlBuilder<Message>,
-): Html =>
+  h: Html.H<Message>,
+): View.Content<Message> =>
   Option.match(config.maybeSrc, {
     onNone: () =>
-      h.div(styledAttributes([h.AriaHidden(true)], thumbnailStyle({ size: config.size ?? "md" })), [
-        Icons.sprout({ size: "lg" }),
-      ]),
+      h.div
+        .attr("aria-hidden", "true")
+        .pipe(css(thumbnailStyle({ size: config.size ?? "md" })))
+        .children([Icons.sprout({ size: "lg" })]),
     onSome: (src) =>
-      h.img(
-        styledAttributes(
-          [h.Src(src), h.Alt(config.alt), h.Attribute("loading", "lazy")],
-          thumbnailStyle({ size: config.size ?? "md" }),
-        ),
-      ),
+      h.img
+        .attr("src", String(src))
+        .attr("alt", String(config.alt))
+        .attr("loading", "lazy")
+        .pipe(css(thumbnailStyle({ size: config.size ?? "md" }))),
   })

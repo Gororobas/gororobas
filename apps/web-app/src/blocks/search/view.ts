@@ -5,9 +5,11 @@ import type { WikiArticleKind, WikiArticleQueriedCardData } from "@gororobas/dom
 import type { MessageDescriptor } from "@lingui/core"
 import { msg, plural } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, DateTime, Equal, HashMap, Match, Option, Record } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
+import { Popover } from "effect/ui/kit"
 
 import { searchUrl } from "../../app/route"
 import {
@@ -22,11 +24,17 @@ import {
 } from "../../app/search-query"
 import type { ClientFailure } from "../../lib/client-failure"
 import type { LanguageInputs } from "../../lib/language"
+import { matchLoaded } from "../../lib/load-result"
 import { type Translator, translatorFor } from "../../lib/translations"
 import { wikiKindLabels } from "../../lib/vocabulary"
 import { AppButton } from "../../ui/app-button"
+import { appButtonStyle } from "../../ui/app-button/styles"
 import * as AppDrawer from "../../ui/app-drawer/view"
-import { popoverBackdropStyle, popoverPanelStyle } from "../../ui/app-popover/styles"
+import {
+  popoverBackdropStyle,
+  popoverPanelStyle,
+  popoverPositionerStyle,
+} from "../../ui/app-popover/styles"
 import * as AppShell from "../../ui/app-shell"
 import { AppText } from "../../ui/app-text"
 import { Chip } from "../../ui/chip"
@@ -37,7 +45,6 @@ import type { IconConfig } from "../../ui/icons"
 import { iconSizeProperty } from "../../ui/icons/icon-size"
 import { wikiKindIcons } from "../../ui/icons/wiki-kind-icons"
 import { LoadingState } from "../../ui/loading-state"
-import { styledAttributes } from "../../ui/pleat-attributes"
 import { ProfileRow } from "../../ui/profile-row"
 import { PublicationCard } from "../../ui/publication-card"
 import * as SectionHeading from "../../ui/section-heading"
@@ -70,13 +77,7 @@ import {
 } from "../../ui/theme"
 import { visuallyHiddenStyle } from "../../ui/visually-hidden"
 import { WikiArticleCard } from "../../ui/wiki-article-card"
-import {
-  FilterPopoversBinding,
-  FiltersDrawerBinding,
-  SearchComposition,
-  type SearchViewBuilder,
-  filterPopoverId,
-} from "./composition"
+import { SearchComposition, type SearchViewBuilder } from "./composition"
 import {
   type FilterGroup,
   type FilterOption,
@@ -340,7 +341,9 @@ const searchTypeTitles: Readonly<Record<SearchType, MessageDescriptor>> = {
   people: msg`People`,
 }
 
-const searchTypeIcons: Readonly<Record<SearchType, (config?: IconConfig) => Html>> = {
+const searchTypeIcons: Readonly<
+  Record<SearchType, (config?: IconConfig) => View.Content<typeof Message.Type>>
+> = {
   wiki: Icons.encyclopedia,
   publications: Icons.clipboard,
   people: Icons.user,
@@ -362,9 +365,13 @@ const noResults = (
     icon,
     title,
     i18n,
-  }: Readonly<{ icon: (config?: IconConfig) => Html; title: string; i18n: Translator }>,
+  }: Readonly<{
+    icon: (config?: IconConfig) => View.Content<typeof Message.Type>
+    title: string
+    i18n: Translator
+  }>,
   h: SearchViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   EmptyState.view(
     {
       icon,
@@ -382,15 +389,15 @@ const resultsView = <A>(
     i18n,
     type,
   }: Readonly<{
-    asyncData: AsyncData.AsyncData<A, ClientFailure>
-    onData: (data: A) => Html
+    asyncData: AsyncResult.AsyncResult<A, ClientFailure>
+    onData: (data: A) => View.Content<typeof Message.Type>
     i18n: Translator
     /** Its results' skeletons stand in while they load. */
     type: SearchType
   }>,
   h: SearchViewBuilder,
-): Html =>
-  AsyncData.matchData(asyncData, {
+): View.Content<typeof Message.Type> =>
+  matchLoaded(asyncData, {
     onEmpty: () =>
       LoadingState.view({ label: i18n._(msg`Searching`), ...resultSkeletons(type, h) }, h),
     onFailure: () =>
@@ -414,44 +421,40 @@ export const SEARCH_FIELD_ID = "search-text"
 const searchField = (
   { query, i18n }: Readonly<{ query: SearchQuery; i18n: Translator }>,
   h: SearchViewBuilder,
-): Html =>
-  h.form(
-    styledAttributes(
-      [h.Role("search"), h.OnSubmit(Message.SubmittedSearch({ query }))],
-      AppShell.searchControlStyle,
-    ),
-    [
+): View.Content<typeof Message.Type> =>
+  h.form
+    .attr("role", "search")
+    .on("submit", () => Message.SubmittedSearch({ query }), { preventDefault: true })
+    .pipe(css(AppShell.searchControlStyle))
+    .children([
       AppText.view(
         {
           element: "label",
-          attributes: styledAttributes([h.For(SEARCH_FIELD_ID)], visuallyHiddenStyle),
+          attributes: { for: String(SEARCH_FIELD_ID) },
+          styles: [visuallyHiddenStyle],
           children: [i18n._(msg`Search`)],
         },
         h,
       ),
-      h.input(
-        styledAttributes(
-          [
-            h.Id(SEARCH_FIELD_ID),
-            h.Type("search"),
-            h.Name("q"),
-            h.Attribute("autocomplete", "off"),
-            h.Placeholder(i18n._(msg`Search plants, publications and people`)),
-            h.Value(Option.getOrElse(query.text, () => "")),
-            h.OnInput((value) =>
-              Message.ChangedSearchQuery({
-                query: { ...query, text: value === "" ? Option.none() : Option.some(value) },
-                navigation: "Replace",
-              }),
-            ),
-          ],
-          AppShell.searchSurfaceStyle,
-          searchInputStyle,
-        ),
-      ),
-      h.span(styledAttributes([h.AriaHidden(true)], AppShell.searchIconStyle), [
-        Icons.search({ size: "sm" }),
-      ]),
+      h.input
+        .id(SEARCH_FIELD_ID)
+        .attr("type", "search")
+        .attr("name", "q")
+        .attr("autocomplete", "off")
+        .attr("placeholder", String(i18n._(msg`Search plants, publications and people`)))
+        .value(Option.getOrElse(query.text, () => ""))
+        .on("input", (event) =>
+          ((value) =>
+            Message.ChangedSearchQuery({
+              query: { ...query, text: value === "" ? Option.none() : Option.some(value) },
+              navigation: "Replace",
+            }))(event.value),
+        )
+        .pipe(css(AppShell.searchSurfaceStyle, searchInputStyle)),
+      h.span
+        .attr("aria-hidden", "true")
+        .pipe(css(AppShell.searchIconStyle))
+        .children([Icons.search({ size: "sm" })]),
       ...EffectArray.filter(
         [
           AppButton.view(
@@ -471,14 +474,13 @@ const searchField = (
         ],
         () => Option.isSome(query.text),
       ),
-    ],
-  )
+    ])
 
 /** The overview's type tabs. A chosen type replaces them with its own heading. */
 const tabs = (
   { language, i18n, query }: Omit<ViewState, "model" | "maybeToday">,
   h: SearchViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const entries: ReadonlyArray<readonly [string, Option.Option<SearchType>]> = [
     [i18n._(msg({ message: "All", context: "every type of content" })), Option.none()],
     [i18n._(searchTypeTitles.wiki), Option.some("wiki")],
@@ -486,26 +488,28 @@ const tabs = (
     [i18n._(searchTypeTitles.people), Option.some("people")],
   ]
 
-  return h.div(styledAttributes([], tabBandStyle), [
-    h.nav(
-      styledAttributes([h.AriaLabel(i18n._(msg`Content type`))], pageColumnStyle, tabListStyle),
-      entries.map(([label, type]) => {
-        const isCurrent = Equal.equals(scopeType(query.scope), type)
+  return h.div.pipe(css(tabBandStyle)).children([
+    h.nav
+      .attr("aria-label", String(i18n._(msg`Content type`)))
+      .pipe(css(pageColumnStyle, tabListStyle))
+      .children(
+        entries.map(([label, type]) => {
+          const isCurrent = Equal.equals(scopeType(query.scope), type)
 
-        return AppButton.view(
-          {
-            children: [label],
-            href: typeUrl({ language, query, type }),
-            ariaCurrent: isCurrent ? "page" : "false",
-            mode: isCurrent ? "default" : "outline",
-            tone: "accent",
-            size: "sm",
-            styles: [noShrinkStyle],
-          },
-          h,
-        )
-      }),
-    ),
+          return AppButton.view(
+            {
+              children: [label],
+              href: typeUrl({ language, query, type }),
+              ariaCurrent: isCurrent ? "page" : "false",
+              mode: isCurrent ? "default" : "outline",
+              tone: "accent",
+              size: "sm",
+              styles: [noShrinkStyle],
+            },
+            h,
+          )
+        }),
+      ),
   ])
 }
 
@@ -519,13 +523,14 @@ const resultSummary = (
     i18n,
   }: Readonly<{ query: SearchQuery; maybeCount: Option.Option<ResultCount>; i18n: Translator }>,
   h: SearchViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(nonEmptyText(query), (text) =>
       AppText.view(
         {
           element: "p",
-          attributes: styledAttributes([h.Role("status")], summaryStyle),
+          attributes: { role: "status" },
+          styles: [summaryStyle],
           children: [
             Option.match(maybeCount, {
               onNone: () => i18n._(msg`Results for`),
@@ -535,7 +540,7 @@ const resultSummary = (
                   : i18n._(msg`${plural(count, { one: "# result for", other: "# results for" })}`),
             }),
             " ",
-            h.span(styledAttributes([], summaryTextStyle), [i18n._(msg`“${text}”`)]),
+            h.span.pipe(css(summaryTextStyle)).children([i18n._(msg`“${text}”`)]),
           ],
         },
         h,
@@ -547,10 +552,10 @@ const resultSummary = (
 type ResultCount = Readonly<{ count: number; isPartial: boolean }>
 
 const loadedCount = <A>(
-  asyncData: AsyncData.AsyncData<ReadonlyArray<A>, ClientFailure>,
+  asyncData: AsyncResult.AsyncResult<ReadonlyArray<A>, ClientFailure>,
   pageSize?: number,
 ): Option.Option<ResultCount> =>
-  Option.map(AsyncData.getData(asyncData), (items) =>
+  Option.map(AsyncResult.value(asyncData), (items) =>
     pageSize !== undefined && items.length >= pageSize
       ? { count: pageSize, isPartial: true }
       : { count: items.length, isPartial: false },
@@ -572,20 +577,22 @@ type Preview = Readonly<{ shownAt: (columns: ColumnCount) => number }>
 const resultSkeletons = (type: SearchType, h: SearchViewBuilder) =>
   Match.value(type).pipe(
     Match.when("wiki", () => ({
-      skeleton: h.div(styledAttributes([], resultGridContainerStyle), [
-        h.div(
-          styledAttributes([], resultGridStyle),
-          EffectArray.makeBy(6, () => WikiArticleCard.skeleton(h)),
-        ),
-      ]),
+      skeleton: h.div
+        .pipe(css(resultGridContainerStyle))
+        .children([
+          h.div
+            .pipe(css(resultGridStyle))
+            .children(EffectArray.makeBy(6, () => WikiArticleCard.skeleton(h))),
+        ]),
     })),
     Match.when("publications", () => ({
-      skeleton: h.div(styledAttributes([], resultGridContainerStyle), [
-        h.div(
-          styledAttributes([], resultGridStyle),
-          EffectArray.makeBy(3, () => PublicationCard.skeleton(h)),
-        ),
-      ]),
+      skeleton: h.div
+        .pipe(css(resultGridContainerStyle))
+        .children([
+          h.div
+            .pipe(css(resultGridStyle))
+            .children(EffectArray.makeBy(3, () => PublicationCard.skeleton(h))),
+        ]),
     })),
     Match.when("people", () => ({ shape: "rows" as const, count: 4 })),
     Match.exhaustive,
@@ -597,11 +604,11 @@ const resultGrid = (
     items,
     maybePreview,
   }: Readonly<{
-    items: ReadonlyArray<readonly [key: string, content: Html]>
+    items: ReadonlyArray<readonly [key: string, content: View.Content<typeof Message.Type>]>
     maybePreview: Option.Option<Preview>
   }>,
   h: SearchViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const itemStyles = EffectArray.fromOption(
     Option.map(maybePreview, ({ shownAt }) => previewItemStyle(shownAt)),
   )
@@ -610,11 +617,13 @@ const resultGrid = (
     onSome: ({ shownAt }) => items.slice(0, previewCapacity(shownAt)),
   })
 
-  return h.div(styledAttributes([], resultGridContainerStyle), [
-    h.div(
-      styledAttributes([], resultGridStyle),
+  return h.div.pipe(css(resultGridContainerStyle)).children([
+    h.div.pipe(css(resultGridStyle)).children(
       shown.map(([key, content]) =>
-        h.keyed("div")(key, styledAttributes([], ...itemStyles), [content]),
+        h.div
+          .key(key)
+          .pipe(css(...itemStyles))
+          .children([content]),
       ),
     ),
   ])
@@ -635,7 +644,7 @@ const articleGrid = (
     maybePreview: Option.Option<Preview>
   }>,
   h: SearchViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   EffectArray.match(articles, {
     onEmpty: () =>
       noResults({ icon: Icons.encyclopedia, title: i18n._(msg`No articles found`), i18n }, h),
@@ -685,7 +694,7 @@ const publicationGrid = (
     maybePreview: Option.Option<Preview>
   }>,
   h: SearchViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   EffectArray.match(publications, {
     onEmpty: () =>
       noResults(
@@ -730,7 +739,7 @@ const profileGrid = (
     maybePreview: Option.Option<Preview>
   }>,
   h: SearchViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   EffectArray.match(profiles, {
     onEmpty: () => noResults({ icon: Icons.user, title: i18n._(msg`Nobody found`), i18n }, h),
     onNonEmpty: (nonEmpty) =>
@@ -750,7 +759,7 @@ const profileGrid = (
 const kindShortcuts = (
   { language, i18n, query }: Omit<ViewState, "model" | "maybeToday">,
   h: SearchViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   ChoiceRow.view(
     {
       label: i18n._(msg`Article kinds`),
@@ -789,18 +798,15 @@ const overviewSection = (
     /** Unknown while loading, when the link to every result stays. */
     maybeLoadedCount: Option.Option<number>
     shownAt: (columns: ColumnCount) => number
-    children: ReadonlyArray<Html>
+    children: ReadonlyArray<View.Content<typeof Message.Type>>
   }>,
   h: SearchViewBuilder,
-): Html =>
-  h.section(
-    styledAttributes(
-      [h.AriaLabel(i18n._(searchTypeTitles[type]))],
-      sectionStyle,
-      resultGridContainerStyle,
-    ),
-    [
-      h.div(styledAttributes([], sectionHeaderStyle), [
+): View.Content<typeof Message.Type> =>
+  h.section
+    .attr("aria-label", String(i18n._(searchTypeTitles[type])))
+    .pipe(css(sectionStyle, resultGridContainerStyle))
+    .children([
+      h.div.pipe(css(sectionHeaderStyle)).children([
         SectionHeading.view(
           { title: i18n._(searchTypeTitles[type]), icon: searchTypeIcons[type] },
           h,
@@ -826,18 +832,17 @@ const overviewSection = (
             ]),
       ]),
       ...children,
-    ],
-  )
+    ])
 
 const loadedLength = <A>(
-  asyncData: AsyncData.AsyncData<ReadonlyArray<A>, ClientFailure>,
-): Option.Option<number> => Option.map(AsyncData.getData(asyncData), (items) => items.length)
+  asyncData: AsyncResult.AsyncResult<ReadonlyArray<A>, ClientFailure>,
+): Option.Option<number> => Option.map(AsyncResult.value(asyncData), (items) => items.length)
 
 const overview = (
   { model, language, i18n, query, maybeToday }: ViewState,
   h: SearchViewBuilder,
-): Html =>
-  h.div(styledAttributes([], sectionsStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(sectionsStyle)).children([
     ...resultSummary({ query, maybeCount: Option.none(), i18n }, h),
     overviewSection(
       {
@@ -949,58 +954,60 @@ const tile = (
   }: Readonly<{
     label: string
     href: string
-    icon: (config?: IconConfig) => Html
+    icon: (config?: IconConfig) => View.Content<typeof Message.Type>
     tone: Exclude<Tone, "destructive">
   }>,
   h: SearchViewBuilder,
-): Html =>
-  h.a(styledAttributes([h.Href(href)], tileStyle, tileToneStyle(tone)), [
-    AppText.view(
-      {
-        element: "span",
-        weight: "semibold",
-        lineHeight: "tight",
-        styles: [tileTitleStyle],
-        children: [label],
-      },
-      h,
-    ),
-    h.span(
-      styledAttributes(
-        [h.AriaHidden(true)],
-        tileIconStyle,
-        Style.make({ color: tones[tone].ramp[700] }),
+): View.Content<typeof Message.Type> =>
+  h.a
+    .attr("href", String(href))
+    .pipe(css(tileStyle, tileToneStyle(tone)))
+    .children([
+      AppText.view(
+        {
+          element: "span",
+          weight: "semibold",
+          lineHeight: "tight",
+          styles: [tileTitleStyle],
+          children: [label],
+        },
+        h,
       ),
-      [icon({ mode: "duotone", size: "lg" })],
-    ),
-  ])
+      h.span
+        .attr("aria-hidden", "true")
+        .pipe(css(tileIconStyle, Style.make({ color: tones[tone].ramp[700] })))
+        .children([icon({ mode: "duotone", size: "lg" })]),
+    ])
 
 /** Nothing typed yet: ways in, like a catalog's sections, and searches to try. */
 const browseLink = (
   { label, context, href }: Readonly<{ label: string; context: string; href: string }>,
   h: SearchViewBuilder,
-): Html =>
-  h.a(styledAttributes([h.Href(href)], browseLinkStyle), [
-    AppText.view(
-      {
-        element: "span",
-        appearance: "large",
-        weight: "semibold",
-        lineHeight: "tight",
-        children: [label],
-      },
-      h,
-    ),
-    AppText.view(
-      {
-        element: "span",
-        appearance: "footnote",
-        styles: [browseContextStyle],
-        children: [context],
-      },
-      h,
-    ),
-  ])
+): View.Content<typeof Message.Type> =>
+  h.a
+    .attr("href", String(href))
+    .pipe(css(browseLinkStyle))
+    .children([
+      AppText.view(
+        {
+          element: "span",
+          appearance: "large",
+          weight: "semibold",
+          lineHeight: "tight",
+          children: [label],
+        },
+        h,
+      ),
+      AppText.view(
+        {
+          element: "span",
+          appearance: "footnote",
+          styles: [browseContextStyle],
+          children: [context],
+        },
+        h,
+      ),
+    ])
 
 const browse = (
   {
@@ -1009,7 +1016,7 @@ const browse = (
     i18n,
   }: Readonly<{ model: Model; language: SupportedLanguage; i18n: Translator }>,
   h: SearchViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const wikiTile = (kind: WikiArticleKind) => ({
     label: i18n._(wikiKindLabels[kind].plural),
     href: searchUrl(language, { scope: wikiScope(Option.some(kind)) }),
@@ -1040,85 +1047,98 @@ const browse = (
   const recentTitle = i18n._(msg`Recent searches`)
   const ideasTitle = i18n._(msg`Search ideas`)
 
-  return h.div(styledAttributes([], sectionsStyle), [
-    h.section(styledAttributes([h.AriaLabel(browseTitle)], sectionStyle), [
-      SectionHeading.view({ title: browseTitle, icon: Icons.layers }, h),
-      h.div(
-        styledAttributes([], tileGridStyle),
-        tiles.map((entry, index) =>
-          h.keyed("div")(
-            entry.href,
-            [],
-            [tile({ ...entry, tone: tileTones[index % tileTones.length] ?? "accent" }, h)],
+  return h.div.pipe(css(sectionsStyle)).children([
+    h.section
+      .attr("aria-label", String(browseTitle))
+      .pipe(css(sectionStyle))
+      .children([
+        SectionHeading.view({ title: browseTitle, icon: Icons.layers }, h),
+        h.div
+          .pipe(css(tileGridStyle))
+          .children(
+            tiles.map((entry, index) =>
+              h.div
+                .key(entry.href)
+                .children([
+                  tile({ ...entry, tone: tileTones[index % tileTones.length] ?? "accent" }, h),
+                ]),
+            ),
           ),
-        ),
-      ),
-    ]),
+      ]),
     ...EffectArray.match(model.recentSearches, {
       onEmpty: () => [],
       onNonEmpty: (recentSearches) => [
-        h.section(styledAttributes([h.AriaLabel(recentTitle)], sectionStyle), [
-          SectionHeading.view({ title: recentTitle, icon: Icons.history }, h),
-          h.ul(
-            styledAttributes([], browseListStyle),
-            recentSearches.map((recent, index) =>
-              h.keyed("li")(
-                `${recent.text}-${Option.getOrElse(recent.type, () => "all")}`,
-                styledAttributes([], browseRowStyle),
-                [
-                  browseLink(
-                    {
-                      label: recent.text,
-                      context: Option.match(recent.type, {
-                        onNone: () => i18n._(msg`in everything`),
-                        onSome: (type) => i18n._(searchTypeContexts[type]),
-                      }),
-                      href: searchUrl(language, {
-                        text: Option.some(recent.text),
-                        scope: scopeOfType(recent.type),
-                      }),
-                    },
-                    h,
-                  ),
-                  AppButton.view(
-                    {
-                      children: [Icons.x({ size: "sm" })],
-                      ariaLabel: i18n._(msg`Remove ${recent.text} from recent searches`),
-                      onClick: Message.ClickedRemoveRecentSearch({ index }),
-                      mode: "bleed",
-                      size: "sm",
-                    },
-                    h,
-                  ),
-                ],
+        h.section
+          .attr("aria-label", String(recentTitle))
+          .pipe(css(sectionStyle))
+          .children([
+            SectionHeading.view({ title: recentTitle, icon: Icons.history }, h),
+            h.ul.pipe(css(browseListStyle)).children(
+              recentSearches.map((recent, index) =>
+                h.li
+                  .key(`${recent.text}-${Option.getOrElse(recent.type, () => "all")}`)
+                  .pipe(css(browseRowStyle))
+                  .children([
+                    browseLink(
+                      {
+                        label: recent.text,
+                        context: Option.match(recent.type, {
+                          onNone: () => i18n._(msg`in everything`),
+                          onSome: (type) => i18n._(searchTypeContexts[type]),
+                        }),
+                        href: searchUrl(language, {
+                          text: Option.some(recent.text),
+                          scope: scopeOfType(recent.type),
+                        }),
+                      },
+                      h,
+                    ),
+                    AppButton.view(
+                      {
+                        children: [Icons.x({ size: "sm" })],
+                        ariaLabel: i18n._(msg`Remove ${recent.text} from recent searches`),
+                        onClick: Message.ClickedRemoveRecentSearch({ index }),
+                        mode: "bleed",
+                        size: "sm",
+                      },
+                      h,
+                    ),
+                  ]),
               ),
             ),
-          ),
-        ]),
+          ]),
       ],
     }),
-    h.section(styledAttributes([h.AriaLabel(ideasTitle)], sectionStyle), [
-      SectionHeading.view({ title: ideasTitle, icon: Icons.lightbulb }, h),
-      h.ul(
-        styledAttributes([], browseListStyle),
-        searchIdeas({ language, i18n }).map((idea) =>
-          h.keyed("li")(idea.href, styledAttributes([], browseRowStyle), [browseLink(idea, h)]),
+    h.section
+      .attr("aria-label", String(ideasTitle))
+      .pipe(css(sectionStyle))
+      .children([
+        SectionHeading.view({ title: ideasTitle, icon: Icons.lightbulb }, h),
+        h.ul.pipe(css(browseListStyle)).children(
+          searchIdeas({ language, i18n }).map((idea) =>
+            h.li
+              .key(idea.href)
+              .pipe(css(browseRowStyle))
+              .children([browseLink(idea, h)]),
+          ),
         ),
-      ),
-    ]),
+      ]),
   ])
 }
 
 // FILTERS
 
-const filterOptions = (group: FilterGroup, h: SearchViewBuilder): Html =>
-  h.div(
-    styledAttributes([h.Role("group"), h.AriaLabel(group.label)], chipWrapStyle),
-    group.options.map((option) =>
-      h.keyed("span")(
-        option.label,
-        [],
-        [
+const filterOptions = (
+  group: FilterGroup,
+  h: SearchViewBuilder,
+): View.Content<typeof Message.Type> =>
+  h.div
+    .attr("role", "group")
+    .attr("aria-label", String(group.label))
+    .pipe(css(chipWrapStyle))
+    .children(
+      group.options.map((option) =>
+        h.span.key(option.label).children([
           Chip.view(
             {
               label: option.label,
@@ -1131,68 +1151,67 @@ const filterOptions = (group: FilterGroup, h: SearchViewBuilder): Html =>
             },
             h,
           ),
-        ],
+        ]),
       ),
-    ),
-  )
+    )
 
-const countBadge = (count: number, h: SearchViewBuilder): ReadonlyArray<Html> =>
-  count > 0 ? [h.span(styledAttributes([], badgeStyle), [String(count)])] : []
+const countBadge = (
+  count: number,
+  h: SearchViewBuilder,
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
+  count > 0 ? [h.span.pipe(css(badgeStyle)).children([String(count)])] : []
 
 const filterPopover = (
   { model, group }: Readonly<{ model: Model; group: FilterGroup }>,
   h: SearchViewBuilder,
-): Html =>
-  Option.match(
-    EffectArray.findFirst(
-      model.filterPopovers,
-      (popover) => popover.id === filterPopoverId(group.id),
-    ),
-    {
-      onNone: () => h.empty,
-      onSome: (popover) =>
-        h.block(
-          FilterPopoversBinding.embedView({
-            key: popover.id,
-            slotId: popover.id,
-            model: popover,
-            viewInputs: {
-              anchor: { placement: "bottom-start", gap: 6, padding: 8 },
-              ariaLabel: group.label,
-              toView: ({ button, panel, backdrop, isVisible }) =>
-                h.div(
-                  [],
-                  [
-                    AppButton.view(
-                      {
-                        attributes: button,
-                        tone: group.selectedCount > 0 ? "primary" : "neutral",
-                        mode: "faded",
-                        size: "sm",
-                        styles: [filterTriggerStyle],
-                        children: [
-                          group.label,
-                          ...countBadge(group.selectedCount, h),
-                          Icons.chevronDown({ size: "sm" }),
-                        ],
-                      },
-                      h,
-                    ),
-                    ...(isVisible
-                      ? [
-                          h.div(styledAttributes(backdrop, popoverBackdropStyle)),
-                          h.div(styledAttributes(panel, popoverPanelStyle, toneStyle("accent")), [
-                            filterOptions(group, h),
-                          ]),
-                        ]
-                      : []),
-                  ],
-                ),
-            },
-          }),
-        ),
+) =>
+  Popover(h, {
+    key: group.id,
+    props: {
+      open: model.openFilter === group.id,
+      side: "bottom",
+      align: "start",
+      sideOffset: 6,
+      collisionPadding: 8,
     },
-  )
+    onEmit: {
+      RequestedOpen: () => Message.ChangedOpenFilter({ id: group.id }),
+      RequestedClose: () => Message.ChangedOpenFilter({ id: null }),
+      Settled: () => undefined,
+    },
+    view: (popover) =>
+      h.div.children(
+        popover.trigger({
+          element: h.button
+            .attr("type", "button")
+            .pipe(
+              css(
+                appButtonStyle({ mode: "faded", size: "sm" }),
+                toneStyle(group.selectedCount > 0 ? "primary" : "neutral"),
+                filterTriggerStyle,
+              ),
+            )
+            .children(
+              group.label,
+              countBadge(group.selectedCount, h),
+              Icons.chevronDown({ size: "sm" }),
+            ),
+        }),
+        popover.portal(h.div)?.children(
+          popover.backdrop(h.div)?.pipe(css(popoverBackdropStyle)),
+          popover
+            .positioner(h.div)
+            .pipe(css(popoverPositionerStyle))
+            .children(
+              popover
+                .popup(h.div)
+                .attr("aria-label", group.label)
+                .pipe(css(popoverPanelStyle, toneStyle("accent")))
+                .children(filterOptions(group, h)),
+            ),
+        ),
+      ),
+  })
 
 /** The type's first choice, "All" first: an article's kind, a post's format, a profile's type. */
 const primaryChoices = ({
@@ -1200,7 +1219,7 @@ const primaryChoices = ({
   primary,
   i18n,
 }: Readonly<{ query: SearchQuery; primary: FilterGroup; i18n: Translator }>): ReadonlyArray<
-  Choice<Parameters<SearchViewBuilder["OnClick"]>[0]>
+  Choice<typeof Message.Type>
 > => {
   const maybeSelected = EffectArray.findFirst(primary.options, (option) => option.isSelected)
   const choose = (option: FilterOption) =>
@@ -1233,9 +1252,9 @@ const primaryChoices = ({
 const filterBar = (
   { model, query, i18n }: Omit<ViewState, "maybeToday">,
   h: SearchViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   Option.match(primaryFilterGroup({ query, i18n }), {
-    onNone: () => h.empty,
+    onNone: () => View.text(""),
     onSome: (primary) => {
       const secondary = secondaryFilterGroups({ query, i18n })
       const secondaryCount = activeSecondaryFilterCount({ query, i18n })
@@ -1274,8 +1293,8 @@ const filterBar = (
           trailing: [
             ...(EffectArray.isReadonlyArrayNonEmpty(secondary)
               ? [
-                  h.span(styledAttributes([h.AriaHidden(true)], dividerStyle)),
-                  h.div(styledAttributes([], mobileOnlyStyle), [
+                  h.span.attr("aria-hidden", "true").pipe(css(dividerStyle)),
+                  h.div.pipe(css(mobileOnlyStyle)).children([
                     AppButton.view(
                       {
                         children: [
@@ -1292,10 +1311,9 @@ const filterBar = (
                       h,
                     ),
                   ]),
-                  h.div(
-                    styledAttributes([], desktopOnlyStyle),
-                    secondary.map((group) => filterPopover({ model, group }, h)),
-                  ),
+                  h.div
+                    .pipe(css(desktopOnlyStyle))
+                    .children(secondary.map((group) => filterPopover({ model, group }, h))),
                 ]
               : []),
             ...(secondaryCount > 0
@@ -1326,83 +1344,79 @@ const filterBar = (
 const filtersDrawer = (
   { model, query, i18n }: Omit<ViewState, "maybeToday">,
   h: SearchViewBuilder,
-): Html =>
-  h.block(
-    FiltersDrawerBinding.embedView({
-      slotId: "search-filters",
-      model: model.filtersDrawer,
-      viewInputs: {
-        toView: (render, drawerBuilder) =>
-          AppDrawer.view(
-            {
-              render,
-              title: i18n._(msg`All filters`),
-              size: "form",
-              tone: "accent",
-              isSectioned: true,
-              children: [
-                h.div(
-                  styledAttributes([], drawerGroupsStyle),
-                  secondaryFilterGroups({ query, i18n }).map((group) =>
-                    h.keyed("section")(group.id, styledAttributes([], drawerGroupStyle), [
-                      AppText.view(
-                        {
-                          element: "h3",
-                          appearance: "regular",
-                          weight: "semibold",
-                          children: [group.label],
-                        },
-                        h,
-                      ),
-                      filterOptions(group, h),
-                    ]),
-                  ),
-                ),
-              ],
-              headerActions: [
-                AppButton.view(
+): View.Content<typeof Message.Type> =>
+  AppDrawer.view(
+    {
+      id: "search-filters",
+      open: model.isFiltersDrawerOpen,
+      onOpenChange: (open) => (open ? Message.ClickedOpenFilters() : Message.ClickedCloseFilters()),
+      title: i18n._(msg`All filters`),
+      size: "form",
+      tone: "accent",
+      isSectioned: true,
+      children: [
+        h.div.pipe(css(drawerGroupsStyle)).children(
+          secondaryFilterGroups({ query, i18n }).map((group) =>
+            h.section
+              .key(group.id)
+              .pipe(css(drawerGroupStyle))
+              .children([
+                AppText.view(
                   {
-                    mode: "outline",
-                    tone: "accent",
-                    size: "sm",
-                    isDisabled: activeSecondaryFilterCount({ query, i18n }) === 0,
-                    onClick: Message.ChangedSearchQuery({
-                      query: clearedSecondaryFilters(query),
-                      navigation: "Push",
-                    }),
-                    ariaLabel: i18n._(msg`Clear filters`),
-                    title: i18n._(msg`Clear filters`),
-                    children: [Icons.trash({ size: "sm" })],
+                    element: "h3",
+                    appearance: "regular",
+                    weight: "semibold",
+                    children: [group.label],
                   },
                   h,
                 ),
-                AppButton.view(
-                  {
-                    tone: "accent",
-                    size: "sm",
-                    onClick: Message.ClickedCloseFilters(),
-                    children: [i18n._(msg`See results`)],
-                  },
-                  h,
-                ),
-              ],
-            },
-            drawerBuilder,
+                filterOptions(group, h),
+              ]),
           ),
-      },
-    }),
+        ),
+      ],
+      headerActions: [
+        AppButton.view(
+          {
+            mode: "outline",
+            tone: "accent",
+            size: "sm",
+            isDisabled: activeSecondaryFilterCount({ query, i18n }) === 0,
+            onClick: Message.ChangedSearchQuery({
+              query: clearedSecondaryFilters(query),
+              navigation: "Push",
+            }),
+            ariaLabel: i18n._(msg`Clear filters`),
+            title: i18n._(msg`Clear filters`),
+            children: [Icons.trash({ size: "sm" })],
+          },
+          h,
+        ),
+        AppButton.view(
+          {
+            tone: "accent",
+            size: "sm",
+            onClick: Message.ClickedCloseFilters(),
+            children: [i18n._(msg`See results`)],
+          },
+          h,
+        ),
+      ],
+    },
+    h,
   )
 
 /** One type's results: a way back to every type, its heading and its filters. */
 const typedResults = (
   { model, language, i18n, query, maybeToday, type }: ViewState & Readonly<{ type: SearchType }>,
   h: SearchViewBuilder,
-): Html =>
-  h.div(
-    [],
-    [
-      h.section(styledAttributes([h.AriaLabel(i18n._(searchTypeTitles[type]))], sectionStyle), [
-        h.div(styledAttributes([], typedHeaderStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.children([
+    h.section
+      .attr("aria-label", String(i18n._(searchTypeTitles[type])))
+      .pipe(css(sectionStyle))
+      .children([
+        h.div.pipe(css(typedHeaderStyle)).children([
           AppButton.view(
             {
               children: [Icons.arrowLeft({ size: "sm" }), i18n._(msg`All types`)],
@@ -1421,7 +1435,7 @@ const typedResults = (
         ]),
         filterBar({ model, language, i18n, query }, h),
         Match.value(type).pipe(
-          Match.withReturnType<Html>(),
+          Match.withReturnType<View.Content<typeof Message.Type>>(),
           Match.when("wiki", () =>
             resultsView(
               {
@@ -1482,55 +1496,58 @@ const typedResults = (
           Match.exhaustive,
         ),
       ]),
-      filtersDrawer({ model, language, i18n, query }, h),
-    ],
-  )
+    filtersDrawer({ model, language, i18n, query }, h),
+  ])
 
 export type ViewInputs = LanguageInputs &
   Readonly<{
     query: SearchQuery
     maybeToday: Option.Option<DateTime.Utc>
     /** Places the search field in the app bar, where the search link sits on other pages. */
-    renderHeader: (search: Html) => Html
+    renderHeader: (search: View.Content<typeof Message.Type>) => View.Content<typeof Message.Type>
   }>
 
-export const view = SearchComposition.makeView.withInputs<ViewInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, { language, query, maybeToday, renderHeader }, h): Html => {
-    const i18n = translatorFor(language)
-    const maybeType = scopeType(query.scope)
+export const view = SearchComposition.view((h, model) => {
+  const { language, query, maybeToday } = h.props
 
-    return h.div(styledAttributes([], pageStyle), [
-      renderHeader(searchField({ query, i18n }, h)),
-      ...(Option.isNone(maybeType) && !isBrowsing(query) && !isTextTooShort(query)
-        ? [tabs({ language, i18n, query }, h)]
-        : []),
-      h.div(styledAttributes([], pageColumnStyle, contentStyle), [
-        isBrowsing(query)
-          ? browse({ model, language, i18n }, h)
-          : isTextTooShort(query)
-            ? h.div(
-                [],
-                [
-                  AppText.view(
-                    {
-                      element: "p",
-                      attributes: styledAttributes([h.Role("status")], summaryStyle),
-                      children: [
-                        i18n._(msg`Type at least ${MINIMUM_WORD_LENGTH} letters to search.`),
-                      ],
-                    },
-                    h,
-                  ),
-                  browse({ model, language, i18n }, h),
-                ],
-              )
-            : Option.match(maybeType, {
-                onNone: () => overview({ model, language, i18n, query, maybeToday }, h),
-                onSome: (type) =>
-                  typedResults({ model, language, i18n, query, maybeToday, type }, h),
-              }),
-      ]),
-    ])
-  },
-)
+  const i18n = translatorFor(language)
+  const maybeType = scopeType(query.scope)
+
+  return h.div.pipe(css(pageStyle)).children([
+    AppShell.header(
+      {
+        homeHref: searchUrl(language),
+        homeLabel: i18n._(msg`Gororobas: home`),
+        navigationLabel: i18n._(msg`Main navigation`),
+        search: searchField({ query, i18n }, h),
+        navigation: [],
+        trailing: [],
+      },
+      h,
+    ),
+    ...(Option.isNone(maybeType) && !isBrowsing(query) && !isTextTooShort(query)
+      ? [tabs({ language, i18n, query }, h)]
+      : []),
+    h.div.pipe(css(pageColumnStyle, contentStyle)).children([
+      isBrowsing(query)
+        ? browse({ model, language, i18n }, h)
+        : isTextTooShort(query)
+          ? h.div.children([
+              AppText.view(
+                {
+                  element: "p",
+                  attributes: { role: "status" },
+                  styles: [summaryStyle],
+                  children: [i18n._(msg`Type at least ${MINIMUM_WORD_LENGTH} letters to search.`)],
+                },
+                h,
+              ),
+              browse({ model, language, i18n }, h),
+            ])
+          : Option.match(maybeType, {
+              onNone: () => overview({ model, language, i18n, query, maybeToday }, h),
+              onSome: (type) => typedResults({ model, language, i18n, query, maybeToday, type }, h),
+            }),
+    ]),
+  ])
+})
