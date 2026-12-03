@@ -49,3 +49,5 @@ experiments/jev-classification
 experiments/vps-deployment
 experiments/link-inference
 .agents/skills
+agent-reference.local.json
+apps/claims-server/data/
