@@ -1,5 +1,3 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import {
   ClaimContext,
   type ClaimProvenance,
@@ -11,12 +9,21 @@ import {
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { DateTime, HashMap, Option } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
-import { appCard } from "./app-card.js"
 import { appText } from "./app-text.js"
 import { profileAvatar } from "./profile-avatar.js"
 import { providerBadge } from "./provider-badge.js"
 import { borderWidth, radius, space, toneColors } from "./theme/index.js"
+
+const reportRowStyle = Style.make({
+  paddingBlock: space[4],
+  borderBlockEndWidth: borderWidth.hairline,
+  borderBlockEndStyle: "solid",
+  borderBlockEndColor: toneColors.border,
+  color: toneColors.foreground,
+})
 
 const metaRowStyle = Style.make({
   display: "flex",
@@ -72,66 +79,63 @@ const renderUserClaimReport = <Msg>(
     HashMap.get(params.profilesById, id),
   )
 
-  return appCard(h, {
-    kind: "compact",
-    children: [
-      h.div.pipe(css(metaRowStyle)).children(
-        Option.match(profileOpt, {
-          onSome: (profile) => profileAvatar(h, { profile }),
-          onNone: () =>
-            appText(h, {
-              element: "span",
-              appearance: "footnote",
-              isMuted: true,
-              weight: "medium",
-              children: ["Acervo importado (Gel)"],
-            }),
-        }),
-        appText(h, {
-          element: "time",
-          appearance: "caption",
-          isMuted: true,
-          dateTime: DateTime.formatIso(provenance.claimedAt),
-          children: [DateTime.formatIsoDate(provenance.claimedAt)],
-        }),
-      ),
-      h.div.pipe(css(valueWrapStyle)).children(
-        appText(h, {
-          element: "p",
-          appearance: "regular",
-          weight: "semibold",
-          children: [params.valueSummary],
-        }),
-        Option.isSome(params.subtitle)
-          ? appText(h, {
-              element: "p",
-              appearance: "footnote",
-              isMuted: true,
-              children: [params.subtitle.value],
-            })
-          : undefined,
-      ),
-      Option.isSome(provenance.note) || Option.isSome(provenance.context)
-        ? h.div.pipe(css(noteBoxStyle)).children(
-            Option.isSome(provenance.context)
-              ? appText(h, {
-                  element: "p",
-                  appearance: "caption",
-                  isMuted: true,
-                  children: [`Contexto: ${formatClaimContext(provenance.context.value)}`],
-                })
-              : undefined,
-            Option.isSome(provenance.note)
-              ? appText(h, {
-                  element: "p",
-                  appearance: "footnote",
-                  children: [provenance.note.value],
-                })
-              : undefined,
-          )
+  return h.div.pipe(css(reportRowStyle)).children(
+    h.div.pipe(css(metaRowStyle)).children(
+      Option.match(profileOpt, {
+        onSome: (profile) => profileAvatar(h, { profile }),
+        onNone: () =>
+          appText(h, {
+            element: "span",
+            appearance: "footnote",
+            isMuted: true,
+            weight: "medium",
+            children: ["Acervo importado (Gel)"],
+          }),
+      }),
+      appText(h, {
+        element: "time",
+        appearance: "caption",
+        isMuted: true,
+        dateTime: DateTime.formatIso(provenance.claimedAt),
+        children: [DateTime.formatIsoDate(provenance.claimedAt)],
+      }),
+    ),
+    h.div.pipe(css(valueWrapStyle)).children(
+      appText(h, {
+        element: "p",
+        appearance: "regular",
+        weight: "semibold",
+        children: [params.valueSummary],
+      }),
+      Option.isSome(params.subtitle)
+        ? appText(h, {
+            element: "p",
+            appearance: "footnote",
+            isMuted: true,
+            children: [params.subtitle.value],
+          })
         : undefined,
-    ],
-  })
+    ),
+    Option.isSome(provenance.note) || Option.isSome(provenance.context)
+      ? h.div.pipe(css(noteBoxStyle)).children(
+          Option.isSome(provenance.context)
+            ? appText(h, {
+                element: "p",
+                appearance: "caption",
+                isMuted: true,
+                children: [`Contexto: ${formatClaimContext(provenance.context.value)}`],
+              })
+            : undefined,
+          Option.isSome(provenance.note)
+            ? appText(h, {
+                element: "p",
+                appearance: "footnote",
+                children: [provenance.note.value],
+              })
+            : undefined,
+        )
+      : undefined,
+  )
 }
 
 const renderExternalReport = <Msg>(
@@ -141,41 +145,38 @@ const renderExternalReport = <Msg>(
     readonly valueSummary: string
   },
 ): View.Input<Msg> =>
-  appCard(h, {
-    kind: "compact",
-    children: [
-      h.div.pipe(css(metaRowStyle)).children(
-        providerBadge(h, { provider: params.provenance.provider }),
-        appText(h, {
-          element: "time",
-          appearance: "caption",
-          isMuted: true,
-          dateTime: DateTime.formatIso(params.provenance.observedAt),
-          children: [`Observado em ${DateTime.formatIsoDate(params.provenance.observedAt)}`],
-        }),
-      ),
-      h.div.pipe(css(valueWrapStyle)).children(
-        appText(h, {
-          element: "p",
-          appearance: "regular",
-          weight: "semibold",
-          children: [params.valueSummary],
-        }),
-        h.a
-          .pipe(css(externalLinkStyle))
-          .attr("href", params.provenance.sourceUrl)
-          .attr("target", "_blank")
-          .attr("rel", "noreferrer")
-          .children(
-            appText(h, {
-              element: "span",
-              appearance: "caption",
-              children: ["Abrir registro na fonte externa ↗"],
-            }),
-          ),
-      ),
-    ],
-  })
+  h.div.pipe(css(reportRowStyle)).children(
+    h.div.pipe(css(metaRowStyle)).children(
+      providerBadge(h, { provider: params.provenance.provider }),
+      appText(h, {
+        element: "time",
+        appearance: "caption",
+        isMuted: true,
+        dateTime: DateTime.formatIso(params.provenance.observedAt),
+        children: [`Observado em ${DateTime.formatIsoDate(params.provenance.observedAt)}`],
+      }),
+    ),
+    h.div.pipe(css(valueWrapStyle)).children(
+      appText(h, {
+        element: "p",
+        appearance: "regular",
+        weight: "semibold",
+        children: [params.valueSummary],
+      }),
+      h.a
+        .pipe(css(externalLinkStyle))
+        .attr("href", params.provenance.sourceUrl)
+        .attr("target", "_blank")
+        .attr("rel", "noreferrer")
+        .children(
+          appText(h, {
+            element: "span",
+            appearance: "caption",
+            children: ["Abrir registro na fonte externa ↗"],
+          }),
+        ),
+    ),
+  )
 
 export const claimReportCard = <Msg>(
   h: Html.H<Msg>,

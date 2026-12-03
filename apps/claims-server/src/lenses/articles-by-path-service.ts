@@ -167,10 +167,20 @@ const buildArticlesByPathState = (
           : Option.none(),
     )
 
-    const thumbnailMediaAssetId: Option.Option<MediaAssetId> = Option.flatMap(
-      EffectArray.findFirst(articleClaims, (claim) => ClaimData.guards.PHOTO(claim.data)),
-      (claim) =>
-        ClaimData.guards.PHOTO(claim.data) ? Option.some(claim.data.mediaAssetId) : Option.none(),
+    // The article's main photo is the one its contributors ranked first.
+    const thumbnailMediaAssetId: Option.Option<MediaAssetId> = Option.map(
+      EffectArray.head(
+        EffectArray.sort(
+          EffectArray.filterMap(articleClaims, (claim) =>
+            ClaimData.guards.PHOTO(claim.data) ? Result.succeed(claim.data) : Result.failVoid,
+          ),
+          Order.mapInput(
+            Order.Number,
+            (photo: { readonly orderIndex: number }) => photo.orderIndex,
+          ),
+        ),
+      ),
+      (photo) => photo.mediaAssetId,
     )
 
     return ArticleIndexItem.make({

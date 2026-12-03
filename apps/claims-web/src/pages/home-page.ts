@@ -1,5 +1,3 @@
-import { Command, Head, Query, Router, Subscription, UiSchema, type View } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import {
   ArticleIndexItem,
   ArticleKind,
@@ -11,6 +9,8 @@ import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Command, Head, Query, Router, Subscription, UiSchema, type View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 import { AppRoute } from "../routes.js"
 import { ClaimsApiClientService } from "../services/api-client-service.js"
@@ -20,6 +20,7 @@ import {
   appCard,
   appDrawer,
   appText,
+  articleCard,
   borderWidth,
   breakpoint,
   chipView,
@@ -252,47 +253,15 @@ const renderPlantCard = (
 
   const href = AppRoute.Article.href({ params: { path: targetPath } })
 
-  return h.a
-    .key(`plant:${item.article.articleId}`)
-    .attr("href", href)
-    .pipe(css(cardLinkStyle))
-    .children(
-      appCard(h, {
-        kind: "card",
-        isInteractive: true,
-        children: [
-          h.div.pipe(css(cardStackStyle)).children(
-            appText(h, {
-              element: "h3",
-              appearance: "large",
-              weight: "bold",
-              children: [title],
-            }),
-            Option.isSome(item.scientificName)
-              ? appText(h, {
-                  element: "p",
-                  appearance: "footnote",
-                  italic: true,
-                  isMuted: true,
-                  children: [item.scientificName.value],
-                })
-              : undefined,
-            h.div.pipe(css(quickChipsStyle)).children(
-              chipView(h, {
-                label: `${item.claimCount} relatos`,
-                appearance: "subtle",
-              }),
-              Option.isSome(item.article.legacyHandle)
-                ? chipView(h, {
-                    label: `/${item.article.legacyHandle.value}`,
-                    appearance: "tag",
-                  })
-                : undefined,
-            ),
-          ),
-        ],
-      }),
-    )
+  return h.div.key(`plant:${item.article.articleId}`).children(
+    articleCard(h, {
+      href,
+      kindLabel: item.article.kind === "PLANT" ? "Planta" : "Variedade",
+      name: title,
+      scientificName: item.scientificName,
+      photoUrl: Option.map(item.thumbnailMediaAssetId, (id) => `/media/${id}`),
+    }),
+  )
 }
 
 const renderCreatePlantDrawer = (

@@ -1,10 +1,10 @@
 import "./ui/theme/index.js"
 import "./ui/theme/base-styles.js"
 import { BrowserRuntime } from "@effect/platform-browser"
-import { Router } from "@effect/ui"
-import { BrowserHost, BrowserRouter } from "@effect/ui/html"
 import { layer as pleatLayer } from "@pleat/ui"
 import { Effect, Layer, Option } from "effect"
+import { Router } from "effect/ui"
+import { BrowserHost, BrowserRouter } from "effect/ui/html"
 
 import { App } from "./app.js"
 import { AppHeaderLayers } from "./components/app-header.js"

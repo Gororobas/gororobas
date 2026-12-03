@@ -1,8 +1,8 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { appText } from "./app-text.js"
 import { borderWidth, radius, space, toneColors, tones } from "./theme/index.js"
@@ -36,7 +36,7 @@ const trackBarStyle = Style.make({
 const fillBarStyle = Style.make({
   blockSize: "100%",
   borderRadius: radius.full,
-  backgroundColor: tones.accent.ramp[600],
+  backgroundColor: tones.secondary.ramp[600],
 })
 
 const itemHeaderStyle = Style.make({

@@ -1,5 +1,4 @@
 import { recommended as effectTsgoRecommended } from "@effect/tsgo/oxlint-presets"
-import foldkit from "@foldkit/oxlint-plugin"
 import effect from "@mpsuesser/oxlint-plugin-effect"
 import { defineConfig } from "oxlint"
 
@@ -8,17 +7,6 @@ import designSystem from "./linting/design-system.mjs"
 export default defineConfig({
   extends: [
     effectTsgoRecommended,
-    {
-      ...foldkit.configs.recommended,
-      rules: {},
-      overrides: [
-        { files: ["apps/web-app/**"], rules: foldkit.configs.recommended.rules },
-        ...foldkit.configs.recommended.overrides.map((override) => ({
-          ...override,
-          files: override.files.map((pattern) => `apps/web-app/${pattern}`),
-        })),
-      ],
-    },
     {
       ...effect.configs.recommended,
       rules: {

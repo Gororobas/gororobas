@@ -2,7 +2,7 @@
 
 ## Overview
 
-`apps/claims-web` is a claim-based, lens-projected Plant Wiki frontend built with `@effect/ui`, `@effect/ui-kit`, `@pleat/ui`, and Jazz 2.0.
+`apps/claims-web` is a claim-based, lens-projected Plant Wiki frontend built with `effect/ui`, `effect/ui/kit`, `@pleat/ui`, and Jazz 2.0.
 
 Instead of storing or querying a canonical database table of "the true height" or "the true pruning response" for each species, all botanical, agroforestry, culinary, and rich-text facts arrive as an immutable event soup:
 

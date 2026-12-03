@@ -25,3 +25,9 @@ export * from "./overview-claim.js"
 export * from "./response-badge.js"
 
 export * from "./claim-report-card.js"
+
+export * from "./bottom-navigation.js"
+
+export * from "./photo-carousel.js"
+
+export * from "./article-card.js"

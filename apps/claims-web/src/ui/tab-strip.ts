@@ -1,13 +1,12 @@
-import type { View } from "@effect/ui"
-import type { Html } from "@effect/ui/html"
 import { Style, When } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { appText } from "./app-text.js"
 import { focusRingDeclarations } from "./styles/focus-ring.js"
 import {
-  borderWidth,
   duration,
   fontSize,
   fontWeight,
@@ -22,41 +21,37 @@ const tabBarStyle = Style.make({
   display: "flex",
   alignItems: "center",
   gap: space[2],
-  flexWrap: "wrap",
+  overflowX: "auto",
+  scrollbarWidth: "none",
 })
 
 const tabItemStyle = Style.make({
   display: "inline-flex",
   alignItems: "center",
-  gap: space[2],
-  paddingBlock: space[2],
+  flexShrink: 0,
+  gap: space[1],
+  paddingBlock: space[1],
   paddingInline: space[3],
   borderRadius: radius.full,
-  borderWidth: borderWidth.hairline,
-  borderStyle: "solid",
-  borderColor: toneColors.border,
-  backgroundColor: toneColors.backgroundCard,
-  color: toneColors.foregroundMuted,
+  borderWidth: 0,
+  backgroundColor: toneColors.backgroundMuted,
+  color: toneColors.foreground,
   fontSize: fontSize.footnote,
   fontWeight: fontWeight.medium,
   lineHeight: lineHeight.tight,
+  whiteSpace: "nowrap",
   cursor: "pointer",
-  transitionProperty: "background-color, border-color, color",
+  transitionProperty: "background-color, color",
   transitionDuration: duration.control,
 }).pipe(
-  Style.when(When.hover, {
-    backgroundColor: toneColors.hover,
-    color: toneColors.foreground,
-  }),
+  Style.when(When.hover, { backgroundColor: toneColors.hover }),
   Style.when(When.focusVisible, focusRingDeclarations),
 )
 
 const activeTabItemStyle = Style.make({
-  backgroundColor: toneColors.selected.background,
-  borderColor: toneColors.selected.border,
-  color: toneColors.selected.foreground,
-  fontWeight: fontWeight.semibold,
-})
+  backgroundColor: toneColors.action.background,
+  color: toneColors.action.foreground,
+}).pipe(Style.when(When.hover, { backgroundColor: toneColors.action.hover }))
 
 export interface TabOption<Id extends string> {
   readonly id: Id
@@ -95,7 +90,8 @@ export const tabStrip = <Id extends string, Msg>(
             appText(h, {
               element: "span",
               appearance: "footnote",
-              weight: isActive ? "semibold" : "medium",
+              weight: "medium",
+              tone: "inherit",
               children: [option.label],
             }),
           )

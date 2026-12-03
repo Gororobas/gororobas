@@ -1,5 +1,3 @@
-import { Command, Head, Query, Router, Subscription, UiSchema, type View } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import {
   ArticlePathTarget,
   ClaimAdded,
@@ -11,6 +9,7 @@ import {
   SlowPropertyTelemetryInput,
   SupportedLanguage,
   WikiArticleId,
+  extractPhotos,
 } from "@gororobas/claims-domain"
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
@@ -25,6 +24,8 @@ import {
   Stream,
 } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Command, Head, Query, Router, Subscription, UiSchema, type View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 import {
   ClaimDraft,
@@ -44,15 +45,17 @@ import {
   appCard,
   appDrawer,
   appText,
-  borderWidth,
   breakpoint,
   chipView,
+  photoCarousel,
   loadingPropertySkeleton,
   measure,
+  radius,
   space,
   tabStrip,
   toneColors,
   toneStyle,
+  tones,
 } from "../ui/index.js"
 
 const AppNavigation = Router.navigable(AppRoute)
@@ -81,10 +84,24 @@ const headerCardButtonStyle = Style.make({
   inlineSize: "100%",
   textAlign: "start",
   cursor: "pointer",
-  backgroundColor: "transparent",
-  borderWidth: borderWidth.hairline,
-  borderStyle: "solid",
-  borderColor: "transparent",
+  paddingBlock: space[5],
+  paddingInline: space[4],
+  borderRadius: radius.lg,
+  borderWidth: 0,
+  backgroundColor: toneColors.backgroundCard,
+})
+
+const mainPhotoStyle = Style.make({
+  inlineSize: space[12],
+  blockSize: space[12],
+  objectFit: "cover",
+  borderRadius: radius.lg,
+})
+
+const lensPickerStyle = Style.make({
+  display: "flex",
+  flexDirection: "column",
+  gap: space[2],
 })
 
 const chipsRowStyle = Style.make({
@@ -99,10 +116,19 @@ const sectionStackStyle = Style.make({
   gap: space[3],
 })
 
+const sectionCardStyle = Style.make({
+  display: "flex",
+  flexDirection: "column",
+  gap: space[4],
+  padding: space[4],
+  borderRadius: radius.lg,
+  backgroundColor: toneColors.backgroundCard,
+})
+
 const propertiesGridStyle = Style.make({
   display: "grid",
   gridTemplateColumns: "1fr",
-  gap: space[3],
+  gap: space[4],
 }).pipe(Style.when(breakpoint.md, { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }))
 
 const backLinkStyle = Style.make({
@@ -324,48 +350,44 @@ const renderLensHeaderCard = (params: {
   const header = lens.buildHeader(params.bundle)
 
   return [
-    appCard(params.h, {
-      kind: "panel",
-      tone: "primary",
-      isInteractive: true,
-      children: [
-        params.h.button
-          .attr("type", "button")
-          .pipe(css(headerCardButtonStyle))
-          .on("click", () => ArticleMessage.OpenedHeaderDrawer())
-          .children(
-            appText(params.h, {
-              element: "span",
-              appearance: "caption",
-              weight: "semibold",
-              isMuted: true,
-              children: [`${header.eyebrow} · toque para detalhes ↗`],
+    params.h.button
+      .attr("type", "button")
+      .attr("aria-label", `${header.eyebrow} · toque para detalhes`)
+      .pipe(css(headerCardButtonStyle))
+      .on("click", () => ArticleMessage.OpenedHeaderDrawer())
+      .children(
+        Option.match(
+          EffectArray.head(extractPhotos(params.bundle.claims, params.bundle.observations)),
+          {
+            onNone: () => undefined,
+            onSome: (photo) =>
+              params.h.img.attr("src", photo.url).attr("alt", "").pipe(css(mainPhotoStyle)),
+          },
+        ),
+        appText(params.h, {
+          element: "h1",
+          appearance: "xxl",
+          weight: "semibold",
+          italic: params.lensId === "botany",
+          styles: [Style.make({ color: tones.secondary.emphasis })],
+          children: [header.title],
+        }),
+        appText(params.h, {
+          element: "p",
+          appearance: "large",
+          italic: params.lensId !== "botany",
+          styles: [Style.make({ color: tones.neutral.shade[700] })],
+          children: [header.subtitle],
+        }),
+        params.h.div.pipe(css(chipsRowStyle)).children(
+          ...EffectArray.map(header.chips, (chip) =>
+            chipView(params.h, {
+              label: chip.label,
+              appearance: chip.appearance,
             }),
-            appText(params.h, {
-              element: "h1",
-              appearance: "display",
-              weight: "bold",
-              italic: params.lensId === "botany",
-              children: [header.title],
-            }),
-            appText(params.h, {
-              element: "p",
-              appearance: "regular",
-              italic: params.lensId !== "botany",
-              isMuted: true,
-              children: [header.subtitle],
-            }),
-            params.h.div.pipe(css(chipsRowStyle)).children(
-              ...EffectArray.map(header.chips, (chip) =>
-                chipView(params.h, {
-                  label: chip.label,
-                  appearance: chip.appearance,
-                }),
-              ),
-            ),
           ),
-      ],
-    }),
+        ),
+      ),
     appDrawer(params.h, {
       open: params.isDrawerOpen,
       title: header.drawerTitle,
@@ -374,6 +396,20 @@ const renderLensHeaderCard = (params: {
       children: header.renderDrawerBody(params.h),
     }),
   ]
+}
+
+const featuredPhotoLimit = 6
+
+const renderFeaturedPhotos = (
+  h: Html.H<ArticleMsg>,
+  bundle: ArticleDataBundle,
+): View.Input<ArticleMsg> => {
+  const photos = EffectArray.take(
+    extractPhotos(bundle.claims, bundle.observations),
+    featuredPhotoLimit,
+  )
+
+  return EffectArray.isReadonlyArrayNonEmpty(photos) ? photoCarousel(h, { photos }) : undefined
 }
 
 const renderLensSections = (params: {
@@ -387,12 +423,13 @@ const renderLensSections = (params: {
   return EffectArray.map(lens.sections, (section) =>
     params.h.section
       .key(`sec:${lens.id}:${section.id}`)
-      .pipe(css(sectionStackStyle))
+      .pipe(css(sectionCardStyle))
       .children(
         appText(params.h, {
           element: "h2",
           appearance: "xl",
-          weight: "bold",
+          weight: "medium",
+          styles: [Style.make({ color: tones.secondary.emphasis })],
           children: [section.title],
         }),
         params.h.div.pipe(css(propertiesGridStyle)).children(
@@ -762,14 +799,23 @@ export const ArticlePage = Html.component({
               lensId: h.props.lens,
               isDrawerOpen: model.isHeaderDrawerOpen,
             }),
-            tabStrip(h, {
-              activeId: h.props.lens,
-              options: EffectArray.map(articleLenses, (lens) => ({
-                id: lens.id,
-                label: lens.label,
-              })),
-              onSelect: (lens) => ArticleMessage.SelectedLens({ lens }),
-            }),
+            h.div.pipe(css(lensPickerStyle)).children(
+              appText(h, {
+                element: "span",
+                appearance: "regular",
+                weight: "semibold",
+                children: ["Lente"],
+              }),
+              tabStrip(h, {
+                activeId: h.props.lens,
+                options: EffectArray.map(articleLenses, (lens) => ({
+                  id: lens.id,
+                  label: lens.label,
+                })),
+                onSelect: (lens) => ArticleMessage.SelectedLens({ lens }),
+              }),
+            ),
+            renderFeaturedPhotos(h, bundle),
             ...renderLensSections({
               h,
               bundle,

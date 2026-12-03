@@ -1,5 +1,3 @@
-import { Command, Subscription, UiSchema, type View } from "@effect/ui"
-import { Html } from "@effect/ui/html"
 import {
   AuthSessionSummary,
   NonEmptyTrimmedString,
@@ -10,6 +8,8 @@ import {
 import { Style } from "@pleat/core"
 import { css } from "@pleat/ui"
 import { Array as EffectArray, Effect, Option, Schema, Stream } from "effect"
+import { Command, Subscription, UiSchema, type View } from "effect/ui"
+import { Html } from "effect/ui/html"
 
 import { AppRoute } from "../routes.js"
 import { ClaimsApiClientService } from "../services/api-client-service.js"
@@ -20,8 +20,9 @@ import {
   appDrawer,
   appText,
   borderWidth,
-  chipView,
+  controlSize,
   fontSize,
+  fontWeight,
   layer,
   measure,
   profileAvatar,
@@ -29,6 +30,7 @@ import {
   space,
   toneColors,
   toneStyle,
+  tones,
 } from "../ui/index.js"
 
 const headerBarStyle = Style.make({
@@ -48,28 +50,49 @@ const headerInnerStyle = Style.make({
   marginInline: "auto",
   display: "flex",
   alignItems: "center",
-  justifyContent: "space-between",
   gap: space[3],
-  flexWrap: "wrap",
-})
-
-const leftClusterStyle = Style.make({
-  display: "flex",
-  alignItems: "center",
-  gap: space[3],
-  flexWrap: "wrap",
-})
-
-const rightClusterStyle = Style.make({
-  display: "flex",
-  alignItems: "center",
-  gap: space[2],
-  flexWrap: "wrap",
 })
 
 const brandLinkStyle = Style.make({
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  flexShrink: 0,
+  inlineSize: controlSize.lg,
+  blockSize: controlSize.lg,
   textDecoration: "none",
+  fontSize: fontSize.xl,
+})
+
+const searchPillStyle = Style.make({
+  flexGrow: 1,
+  display: "flex",
+  alignItems: "center",
+  blockSize: controlSize.md,
+  paddingInline: space[4],
+  borderRadius: radius.full,
+  borderWidth: borderWidth.hairline,
+  borderStyle: "solid",
+  borderColor: toneColors.border,
+  backgroundColor: tones.neutral.shade[100],
+  color: toneColors.foregroundMuted,
+  fontSize: fontSize.footnote,
+  textDecoration: "none",
+})
+
+const signInPillStyle = Style.make({
+  flexShrink: 0,
+  paddingBlock: space[2],
+  paddingInline: space[3],
+  borderRadius: radius.full,
+  borderWidth: borderWidth.strong,
+  borderStyle: "solid",
+  borderColor: tones.primary.controlBorder,
+  backgroundColor: "transparent",
   color: toneColors.foreground,
+  fontSize: fontSize.footnote,
+  fontWeight: fontWeight.medium,
+  cursor: "pointer",
 })
 
 const personaRowStyle = Style.make({
@@ -449,39 +472,26 @@ export const AppHeader = Html.component({
     const activeProfile = Option.flatMap(model.session, (s) => s.currentProfile)
 
     const accountLabel = Option.match(activeProfile, {
-      onNone: () => "Entrar como pessoa",
+      onNone: () => "Entrar",
       onSome: (profile) => `@${profile.handle}`,
     })
 
     return h.header.pipe(css(headerBarStyle, toneStyle("neutral"))).children(
       h.div.pipe(css(headerInnerStyle)).children(
-        h.div.pipe(css(leftClusterStyle)).children(
-          h.a
-            .attr("href", AppRoute.Home.href())
-            .pipe(css(brandLinkStyle))
-            .children(
-              appText(h, {
-                element: "span",
-                appearance: "large",
-                weight: "bold",
-                tone: "primary",
-                children: ["🌱 Gororobas · Lentes & Afirmações"],
-              }),
-            ),
-          chipView(h, {
-            label: model.syncStatus,
-            appearance: "subtle",
-          }),
-        ),
-        h.div.pipe(css(rightClusterStyle)).children(
-          appButton(h, {
-            mode: Option.isSome(activeProfile) ? "tonal" : "solid",
-            tone: "accent",
-            size: "sm",
-            onClick: () => HeaderMessage.OpenedSwitcher(),
-            children: [accountLabel],
-          }),
-        ),
+        h.a
+          .attr("href", AppRoute.Home.href())
+          .attr("aria-label", `Gororobas · ${model.syncStatus}`)
+          .pipe(css(brandLinkStyle))
+          .children("🌱"),
+        h.a
+          .attr("href", AppRoute.Home.href())
+          .pipe(css(searchPillStyle))
+          .children("Buscar plantas"),
+        h.button
+          .attr("type", "button")
+          .pipe(css(signInPillStyle))
+          .on("click", () => HeaderMessage.OpenedSwitcher())
+          .children(accountLabel),
       ),
       renderSwitcherDrawer(h, model),
     )
