@@ -1,34 +1,38 @@
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppText } from "../app-text"
-import { styledAttributes } from "../pleat-attributes"
 import { space } from "../theme"
 
 const fieldStyle = Style.make({ display: "grid", rowGap: space[2] })
 
-type Attributes<Message> = ReadonlyArray<Attribute<Message> | ChildAttribute>
+type Attributes = Readonly<Record<string, string | undefined>>
 
 export interface AppFieldConfig<Message> {
   readonly label: string
-  /** The label's attributes, such as the ones `@foldkit/ui`'s Input gives `toView`. */
-  readonly labelAttributes: Attributes<Message>
+  /** The label attributes, including the control's ID in `for`. */
+  readonly labelAttributes: Attributes
   /** The control: an AppInput, an AppTextarea, or any other form control. */
-  readonly control: Html
+  readonly control: View.Content<Message>
   readonly description?: string
   /** The description's attributes. When there is no description, they go on the error, so
    *  the control's `aria-describedby` points at it. */
-  readonly descriptionAttributes?: Attributes<Message>
+  readonly descriptionAttributes?: Attributes
   readonly error?: Option.Option<string>
   readonly styles?: ReadonlyArray<Style.Style>
 }
 
 /** A labeled form control with an optional hint and error. */
-export const view = <Message>(config: AppFieldConfig<Message>, h: HtmlBuilder<Message>): Html => {
-  const descriptionAttributes = config.descriptionAttributes ?? []
+export const view = <Message>(
+  config: AppFieldConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
+  const descriptionAttributes = config.descriptionAttributes ?? {}
 
-  return h.div(styledAttributes([], fieldStyle, ...(config.styles ?? [])), [
+  return h.div.pipe(css(fieldStyle, ...(config.styles ?? []))).children([
     AppText.view(
       {
         element: "label",
@@ -61,10 +65,10 @@ export const view = <Message>(config: AppFieldConfig<Message>, h: HtmlBuilder<Me
             element: "p",
             appearance: "footnote",
             tone: "destructive",
-            attributes: [
-              ...(config.description === undefined ? descriptionAttributes : []),
-              h.Role("alert"),
-            ],
+            attributes: {
+              ...(config.description === undefined ? descriptionAttributes : {}),
+              role: "alert",
+            },
             children: [error],
           },
           h,

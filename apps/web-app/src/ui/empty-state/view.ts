@@ -1,10 +1,11 @@
 import { Recipe, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppText } from "../app-text"
 import type { IconConfig } from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { emptyStateStyle } from "../styles/surfaces"
 import { duration, fontSize, fontWeight, radius, space, tones } from "../theme"
@@ -58,8 +59,8 @@ const actionStyle = Style.make({
   Style.when(When.focusVisible, focusRingDeclarations),
 )
 
-export type EmptyStateConfig = Readonly<{
-  icon: (config?: IconConfig) => Html
+export type EmptyStateConfig<Message = never> = Readonly<{
+  icon: (config?: IconConfig) => View.Content<Message>
   title: string
   /** What the reader can do about it, or why there's nothing yet. */
   maybeDescription?: Option.Option<string>
@@ -69,13 +70,17 @@ export type EmptyStateConfig = Readonly<{
 }>
 
 /** Nothing to show, said kindly: what's missing and, when there's one, the way forward. */
-export const view = <Message>(config: EmptyStateConfig, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: EmptyStateConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const size = config.size ?? "compact"
 
-  return h.div(styledAttributes([], emptyStateStyle({ size }), layoutStyle({ size })), [
-    h.div(styledAttributes([h.AriaHidden(true)], iconStyle), [
-      config.icon({ size: "lg", tone: "accent", mode: "duotone" }),
-    ]),
+  return h.div.pipe(css(emptyStateStyle({ size }), layoutStyle({ size }))).children([
+    h.div
+      .attr("aria-hidden", "true")
+      .pipe(css(iconStyle))
+      .children([config.icon({ size: "lg", tone: "accent", mode: "duotone" })]),
     AppText.view(
       {
         element: "p",
@@ -102,7 +107,7 @@ export const view = <Message>(config: EmptyStateConfig, h: HtmlBuilder<Message>)
     ),
     ...EffectArray.fromOption(
       Option.map(config.maybeAction ?? Option.none(), (action) =>
-        h.a(styledAttributes([h.Href(action.href)], actionStyle), [action.label]),
+        h.a.attr("href", String(action.href)).pipe(css(actionStyle)).children([action.label]),
       ),
     ),
   ])

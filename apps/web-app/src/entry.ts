@@ -1,64 +1,58 @@
 import "./ui/theme/base-styles"
-import { Sheet } from "@pleat/core"
-import { Effect, Option } from "effect"
-import { Program, Runtime } from "foldkit"
-import { type Url, fromString as urlFromString } from "foldkit/url"
+import { BrowserRuntime } from "@effect/platform-browser"
+import { layer as pleatLayer } from "@pleat/ui"
+import { Effect, Layer, Option } from "effect"
+import { BrowserHost, BrowserRouter } from "effect/ui/html"
 
-import { ApplicationBlock, layer } from "./app/block"
+import { App, layer } from "./app/block"
 import { Flags } from "./app/definition"
-import { urlToLocatedRoute } from "./app/route"
+import { BrowserRoutes, urlToLocatedRoute } from "./app/route"
 import { DEFAULT_LANGUAGE, detectLanguage } from "./lib/language"
 import { LanguagePreferenceStore } from "./lib/language-preference"
 import { Translations } from "./lib/translations"
 import { ApplicationLayer } from "./services"
 
-Sheet.mount()
+/** Load the language catalog before the first render, using the bundled default on failure. */
+const flags = (initialUrl: string) =>
+  Effect.gen(function* () {
+    const { maybeLanguage } = urlToLocatedRoute(initialUrl)
 
-/**
- * The first render already speaks the person's language: its catalog loads before init, and a path
- * without a language is redirected by init to the detected one. Flags never fail: a catalog that
- * can't load leaves the app in the default language, with a notice saying so.
- */
-const flags = Effect.gen(function* () {
-  const maybeLanguageInPath = Option.flatMap(
-    urlFromString(window.location.href),
-    (url) => urlToLocatedRoute(url).maybeLanguage,
-  )
+    const language = yield* Option.match(maybeLanguage, {
+      onSome: Effect.succeed,
+      onNone: () =>
+        LanguagePreferenceStore.use((store) => store.read).pipe(
+          Effect.map((preference) => detectLanguage(preference, navigator.languages)),
+        ),
+    })
 
-  const language = yield* Option.match(maybeLanguageInPath, {
-    onSome: Effect.succeed,
-    onNone: () =>
-      Effect.map(
-        LanguagePreferenceStore.use((store) => store.read),
-        (maybePreference) => detectLanguage(maybePreference, navigator.languages),
+    return yield* Translations.use((translations) => translations.load(language)).pipe(
+      Effect.as(Flags.make({ language, maybeUnavailableLanguage: Option.none() })),
+      Effect.orElseSucceed(() =>
+        Flags.make({ language: DEFAULT_LANGUAGE, maybeUnavailableLanguage: Option.some(language) }),
       ),
+    )
   })
 
-  // The default language's catalog is bundled, so a failed load still boots, in that language.
-  return yield* Translations.use((translations) => translations.load(language)).pipe(
-    Effect.as(Flags.make({ language, maybeUnavailableLanguage: Option.none() })),
-    Effect.orElseSucceed(() =>
-      Flags.make({ language: DEFAULT_LANGUAGE, maybeUnavailableLanguage: Option.some(language) }),
-    ),
+const rootElement = document.getElementById("root")
+
+if (rootElement !== null) {
+  const bootstrap = Layer.mergeAll(
+    ApplicationLayer,
+    BrowserRouter.layer({ routes: BrowserRoutes }),
+    pleatLayer,
   )
-})
 
-const program = Program.make({
-  block: ApplicationBlock,
-  layer,
-  Flags,
-  container: document.getElementById("root"),
-  routing: {
-    onUrlRequest: ApplicationBlock.Message.ClickedLink,
-    // Login fragments contain bearer proofs; keep them out of the message history.
-    onUrlChange: (url: Url) =>
-      // oxlint-disable-next-line foldkit/no-child-message-construction-in-root -- The root's own routing Message, built here to drop the fragment before it is recorded.
-      ApplicationBlock.Message.ChangedUrl({ url: { ...url, hash: Option.none() } }),
-  },
-  devTools: { dispatch: true },
-})
+  const services = layer.pipe(Layer.provideMerge(bootstrap))
+  const initialUrl = window.location.pathname + window.location.search
 
-Runtime.run(program.provide(ApplicationLayer), { flags })
+  const mount = BrowserHost.mount(
+    App,
+    flags(initialUrl).pipe(Effect.map((flags) => ({ flags, initialUrl }))),
+    rootElement,
+  )
+
+  BrowserRuntime.runMain(Layer.launch(mount.pipe(Layer.provide(services))).pipe(Effect.asVoid))
+}
 
 // Development modules are intentionally never cached.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

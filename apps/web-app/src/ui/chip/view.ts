@@ -1,8 +1,8 @@
-import { Button } from "@foldkit/ui"
 import { Recipe, Style, When } from "@pleat/core"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import {
   duration,
@@ -63,38 +63,40 @@ export type ChipConfig<Message> = Readonly<{
   onClick?: Message
   /** Makes a clickable chip a toggle, announced as pressed or not, such as a filter option. */
   isPressed?: boolean
-  attributes?: ReadonlyArray<Attribute<Message> | ChildAttribute>
+  attributes?: Readonly<Record<string, string | undefined>>
 }>
 
-export const view = <Message>(config: ChipConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: ChipConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const appearance = config.appearance ?? "tag"
   const isInteractive = config.href !== undefined || config.onClick !== undefined
 
-  const attributes = styledAttributes(
-    [
-      ...(config.attributes ?? []),
-      ...(appearance === "selectedOption" && config.href !== undefined
-        ? [h.AriaCurrent("true")]
-        : []),
-    ],
-    chipStyle({ appearance, isInteractive }),
-  )
+  const styling = css(chipStyle({ appearance, isInteractive }))
+  const attributes = config.attributes ?? {}
 
-  if (config.href !== undefined) return h.a([h.Href(config.href), ...attributes], [config.label])
-
-  if (config.onClick !== undefined) {
-    const pressedAttributes =
-      config.isPressed === undefined ? [] : [h.AriaPressed(String(config.isPressed))]
-
-    return Button.view(
-      {
-        onClick: config.onClick,
-        toView: ({ button }) =>
-          h.button([...button, ...pressedAttributes, ...attributes], [config.label]),
-      },
-      h,
-    )
+  if (config.href !== undefined) {
+    return h.a
+      .attrs(attributes)
+      .pipe(styling)
+      .attr("href", config.href)
+      .attr("aria-current", appearance === "selectedOption" ? "true" : undefined)
+      .children(config.label)
   }
 
-  return h.span(attributes, [config.label])
+  if (config.onClick !== undefined) {
+    return h.button
+      .attrs(attributes)
+      .pipe(styling)
+      .attr("type", "button")
+      .attr(
+        "aria-pressed",
+        config.isPressed === undefined ? undefined : config.isPressed ? "true" : "false",
+      )
+      .on("click", config.onClick)
+      .children(config.label)
+  }
+
+  return h.span.attrs(attributes).pipe(styling).children(config.label)
 }

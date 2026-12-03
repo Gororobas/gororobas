@@ -1,8 +1,10 @@
 import type { BookmarkState, SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { WikiArticleQueriedCardData } from "@gororobas/domain/wiki/domain"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { wikiArticleUrl } from "../../app/route"
 import { translatorFor } from "../../lib/translations"
@@ -14,7 +16,6 @@ import * as Icons from "../icons"
 import { iconSizeProperty } from "../icons/icon-size"
 import { wikiKindIcons } from "../icons/wiki-kind-icons"
 import { LoadingState } from "../loading-state"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { borderWidth, duration, fontWeight, radius, space, tones } from "../theme"
 
@@ -110,7 +111,10 @@ const cardNameStyle = Style.make({
   WebkitLineClamp: 3,
 })
 
-const cardScientificNameStyle = Style.make({ fontStyle: "italic", color: tones.neutral.shade[700] })
+const cardScientificNameStyle = Style.make({
+  fontStyle: "italic",
+  color: tones.neutral.shade[700],
+})
 
 const cardBookmarkStyle = Style.make({
   position: "absolute",
@@ -126,87 +130,99 @@ export type WikiArticleCardConfig = Readonly<{
 }>
 
 /** One article in a results grid. Without a photo, its kind's icon stands in. */
-export const view = <Message>(config: WikiArticleCardConfig, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: WikiArticleCardConfig,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { article } = config
   const name = primaryName(article)
 
-  return h.a(styledAttributes([h.Href(wikiArticleUrl(config.language, article))], cardStyle), [
-    h.div(styledAttributes([], cardMediaStyle), [
-      Option.match(articleThumbnailUrl(article), {
-        onNone: () =>
-          h.div(styledAttributes([h.AriaHidden(true)], cardFallbackStyle), [
-            wikiKindIcons[article.kind]({ mode: "duotone", size: "lg" }),
-          ]),
-        onSome: (src) =>
-          h.img(
-            styledAttributes(
-              [h.Src(src), h.Alt(name), h.Attribute("loading", "lazy")],
-              cardImageStyle,
+  return h.a
+    .attr("href", String(wikiArticleUrl(config.language, article)))
+    .pipe(css(cardStyle))
+    .children([
+      h.div.pipe(css(cardMediaStyle)).children([
+        Option.match(articleThumbnailUrl(article), {
+          onNone: () =>
+            h.div
+              .attr("aria-hidden", "true")
+              .pipe(css(cardFallbackStyle))
+              .children([wikiKindIcons[article.kind]({ mode: "duotone", size: "lg" })]),
+          onSome: (src) =>
+            h.img
+              .attr("src", String(src))
+              .attr("alt", String(name))
+              .attr("loading", "lazy")
+              .pipe(css(cardImageStyle)),
+        }),
+      ]),
+      h.div.pipe(css(cardPanelStyle)).children([
+        AppText.view(
+          {
+            element: "span",
+            appearance: "caption",
+            styles: [cardKindStyle],
+            children: [kindLabel(article, translatorFor(config.language))],
+          },
+          h,
+        ),
+        AppText.view(
+          {
+            element: "span",
+            appearance: "xl",
+            lineHeight: "tight",
+            styles: [cardNameStyle],
+            children: [name],
+          },
+          h,
+        ),
+        ...EffectArray.fromOption(
+          Option.map(EffectArray.head(article.scientificNames), (scientificName) =>
+            AppText.view(
+              {
+                element: "span",
+                appearance: "footnote",
+                styles: [cardScientificNameStyle],
+                children: [scientificName],
+              },
+              h,
             ),
           ),
-      }),
-    ]),
-    h.div(styledAttributes([], cardPanelStyle), [
-      AppText.view(
-        {
-          element: "span",
-          appearance: "caption",
-          styles: [cardKindStyle],
-          children: [kindLabel(article, translatorFor(config.language))],
-        },
-        h,
-      ),
-      AppText.view(
-        {
-          element: "span",
-          appearance: "xl",
-          lineHeight: "tight",
-          styles: [cardNameStyle],
-          children: [name],
-        },
-        h,
-      ),
+        ),
+      ]),
       ...EffectArray.fromOption(
-        Option.map(EffectArray.head(article.scientificNames), (scientificName) =>
-          AppText.view(
-            {
-              element: "span",
-              appearance: "footnote",
-              styles: [cardScientificNameStyle],
-              children: [scientificName],
-            },
-            h,
+        Option.map(
+          bookmarkLabel(
+            { article, maybeBookmarkState: config.maybeBookmarkState ?? Option.none() },
+            translatorFor(config.language),
           ),
+          (label) =>
+            h.span
+              .attr("title", String(label))
+              .attr("aria-label", String(label))
+              .pipe(css(cardBookmarkStyle))
+              .children([Icons.bookmarkCheck({ size: "md", mode: "duotone" })]),
         ),
       ),
-    ]),
-    ...EffectArray.fromOption(
-      Option.map(
-        bookmarkLabel(
-          { article, maybeBookmarkState: config.maybeBookmarkState ?? Option.none() },
-          translatorFor(config.language),
-        ),
-        (label) =>
-          h.span(styledAttributes([h.Title(label), h.AriaLabel(label)], cardBookmarkStyle), [
-            Icons.bookmarkCheck({ size: "md", mode: "duotone" }),
-          ]),
-      ),
-    ),
-  ])
+    ])
 }
 
 const skeletonPanelStyle = Style.make({ rowGap: space[2], justifyItems: "stretch" })
 
 /** An article card on its way: the color block where its photo goes, and the names' panel. */
-export const skeleton = <Message>(h: HtmlBuilder<Message>): Html =>
-  h.div(styledAttributes([], cardStyle), [
-    h.div(styledAttributes([], cardMediaStyle)),
-    h.div(styledAttributes([], cardPanelStyle, skeletonPanelStyle), [
-      LoadingState.bone(
-        { shape: "pill", styles: [Style.make({ inlineSize: "3.5rem", blockSize: "1rem" })] },
-        h,
-      ),
-      LoadingState.bone({ shape: "heading", styles: [Style.make({ inlineSize: "80%" })] }, h),
-      LoadingState.bone({ shape: "shortLine" }, h),
-    ]),
-  ])
+export const skeleton = <Message>(h: Html.H<Message>): View.Content<Message> =>
+  h.div
+    .pipe(css(cardStyle))
+    .children([
+      h.div.pipe(css(cardMediaStyle)),
+      h.div
+        .pipe(css(cardPanelStyle, skeletonPanelStyle))
+        .children([
+          LoadingState.bone(
+            { shape: "pill", styles: [Style.make({ inlineSize: "3.5rem", blockSize: "1rem" })] },
+            h,
+          ),
+          LoadingState.bone({ shape: "heading", styles: [Style.make({ inlineSize: "80%" })] }, h),
+          LoadingState.bone({ shape: "shortLine" }, h),
+        ]),
+    ])

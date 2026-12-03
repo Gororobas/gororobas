@@ -1,6 +1,7 @@
 import { msg, select } from "@lingui/core/macro"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { translateLabels, translatorFor } from "../../../lib/translations"
 import { publicationKindLabels } from "../../../lib/vocabulary"
@@ -10,7 +11,6 @@ import { EmptyState } from "../../../ui/empty-state"
 import { FilterChips } from "../../../ui/filter-chips"
 import * as Icons from "../../../ui/icons"
 import { PhotoGallery } from "../../../ui/photo-gallery"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { PublicationCard } from "../../../ui/publication-card"
 import { SectionCard } from "../../../ui/section-card"
 import type { WikiArticleViewBuilder } from "../composition"
@@ -23,12 +23,12 @@ import { type ArticleState, asyncView, listStyle, sectionsStyle } from "./shared
 export const publications = (
   { model, language, page, maybeToday }: ArticleState,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
   const kindLabels = translateLabels(i18n, publicationKindLabels)
 
-  return h.div(styledAttributes([], sectionsStyle), [
+  return h.div.pipe(css(sectionsStyle)).children([
     SectionCard.view(
       {
         title: i18n._(msg`${select(gender, { other: `Posts about ${name}` })}`),
@@ -79,16 +79,17 @@ export const publications = (
                         h,
                       ),
                     onNonEmpty: (shown) =>
-                      h.div(
-                        styledAttributes([], listStyle),
-                        shown.map((publication) =>
-                          h.keyed("div")(
-                            publication.id,
-                            [],
-                            [PublicationCard.view({ language, publication, maybeToday }, h)],
+                      h.div
+                        .pipe(css(listStyle))
+                        .children(
+                          shown.map((publication) =>
+                            h.div
+                              .key(publication.id)
+                              .children([
+                                PublicationCard.view({ language, publication, maybeToday }, h),
+                              ]),
                           ),
                         ),
-                      ),
                   },
                 ),
             },
@@ -104,7 +105,7 @@ export const publications = (
 export const photos = (
   { model, language, page }: ArticleState,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
   const all = articlePhotos(page)
@@ -119,7 +120,7 @@ export const photos = (
     }),
   )
 
-  return h.div(styledAttributes([], sectionsStyle), [
+  return h.div.pipe(css(sectionsStyle)).children([
     SectionCard.view(
       {
         title: i18n._(msg`${select(gender, { other: `Photos of ${name}` })}`),
@@ -148,7 +149,7 @@ export const photos = (
                 h,
               ),
             onNonEmpty: ([featured, ...rest]) =>
-              h.div(styledAttributes([], listStyle), [
+              h.div.pipe(css(listStyle)).children([
                 PhotoGallery.figure(
                   {
                     photo: featured,
@@ -177,11 +178,11 @@ export const photos = (
 export const contributions = (
   { model, language, page }: ArticleState,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
 
-  return h.div(styledAttributes([], sectionsStyle), [
+  return h.div.pipe(css(sectionsStyle)).children([
     SectionCard.view(
       {
         title: i18n._(msg`Contributions`),

@@ -6,11 +6,10 @@ import { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { OnboardingInput } from "@gororobas/domain/people/domain"
 import { Operations, Proofs } from "@yielded/auth"
 import { Clock, Duration, Effect, Layer, Option, Schema } from "effect"
-import * as Dom from "foldkit/dom"
+import { Command } from "effect/ui"
 
 import { GororobasApiClient } from "../../api-client"
 import { AuthenticationClient, SessionAccess, SessionStorageError } from "../../session-access"
-import { AuthenticationBlock } from "./definition"
 import { Message, RestoredSession } from "./message"
 import { PendingCode } from "./model"
 
@@ -137,173 +136,230 @@ const signInWithCode = Effect.fn(function* (pending: PendingCode, code: string) 
 
 const genericError = "SomethingWentWrong" as const
 
-export const RestoreSession = AuthenticationBlock.makeCommand("RestoreSession", {
-  messages: [Message.CompletedRestoreSession],
-  handler: function* () {
-    return () =>
-      Effect.gen(function* () {
-        const linkCode = yield* takeLinkCode
-        const pending = yield* readPendingCode
-
-        if (Option.isSome(linkCode)) {
-          if (Option.isNone(pending)) return RestoredSession.FailedLink()
-
-          return yield* signInWithCode(pending.value, linkCode.value).pipe(
-            Effect.map((name) => RestoredSession.SignedIn({ name, connection: "Ready" })),
-            Effect.orElseSucceed(() => RestoredSession.FailedLink()),
-          )
-        }
-
-        const access = yield* SessionAccess
-        const cached = access.read().identity
-        if (cached !== null) {
-          return RestoredSession.SignedIn({ name: cached.name, connection: "Checking" })
-        }
-        yield* access.ensureReady(undefined, true).pipe(Effect.ignore)
-        const { identity, status } = access.read()
-
-        if (identity !== null) {
-          const name =
-            status === "Ready"
-              ? yield* fetchProfileName.pipe(Effect.orElseSucceed(() => identity.name))
-              : identity.name
-
-          if (access.read().identity === null) return RestoredSession.SignedOut()
-          return RestoredSession.SignedIn({ name, connection: access.read().status })
-        }
-
-        return yield* Option.match(pending, {
-          onNone: () => Effect.succeed(RestoredSession.SignedOut()),
-          onSome: (value) =>
-            Effect.map(isResendAllowed(value), (canResend) =>
-              RestoredSession.AwaitingCode({ pending: value, canResend }),
-            ),
-        })
-      }).pipe(Effect.map((session) => Message.CompletedRestoreSession({ session })))
+export class RestoreSession extends Command.Service<RestoreSession>()(
+  "authentication/RestoreSession",
+  {
+    success: Message.cases.CompletedRestoreSession,
   },
-})
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
 
-export const SendCode = AuthenticationBlock.makeCommand("SendCode", {
+      return () =>
+        Effect.gen(function* () {
+          const linkCode = yield* takeLinkCode
+          const pending = yield* readPendingCode
+
+          if (Option.isSome(linkCode)) {
+            if (Option.isNone(pending)) return RestoredSession.FailedLink()
+            return yield* signInWithCode(pending.value, linkCode.value).pipe(
+              Effect.map((name) => RestoredSession.SignedIn({ name, connection: "Ready" })),
+              Effect.orElseSucceed(() => RestoredSession.FailedLink()),
+            )
+          }
+
+          const access = yield* SessionAccess
+          const cached = access.read().identity
+          if (cached !== null) {
+            return RestoredSession.SignedIn({ name: cached.name, connection: "Checking" })
+          }
+          yield* access.ensureReady(undefined, true).pipe(Effect.ignore)
+          const { identity, status } = access.read()
+
+          if (identity !== null) {
+            const name =
+              status === "Ready"
+                ? yield* fetchProfileName.pipe(Effect.orElseSucceed(() => identity.name))
+                : identity.name
+            if (access.read().identity === null) return RestoredSession.SignedOut()
+            return RestoredSession.SignedIn({ name, connection: access.read().status })
+          }
+
+          return yield* Option.match(pending, {
+            onNone: () => Effect.succeed(RestoredSession.SignedOut()),
+            onSome: (value) =>
+              Effect.map(isResendAllowed(value), (canResend) =>
+                RestoredSession.AwaitingCode({ pending: value, canResend }),
+              ),
+          })
+        }).pipe(
+          Effect.map((session) => Message.CompletedRestoreSession({ session })),
+          Effect.provideContext(services),
+        )
+    }),
+  )
+}
+
+export class SendCode extends Command.Service<SendCode>()("authentication/SendCode", {
   args: { email: Schema.String, language: SupportedLanguage },
-  messages: [Message.SucceededSendCode, Message.FailedSendCode],
-  handler: function* () {
-    return ({ email, language }) =>
-      startFlow(email.trim().toLowerCase(), language).pipe(
-        Effect.map((pending) => Message.SucceededSendCode({ pending })),
-        Effect.orElseSucceed(() =>
-          Message.FailedSendCode({
-            error: "SendFailed",
-          }),
-        ),
-      )
-  },
-})
+  success: Schema.Union([Message.cases.SucceededSendCode, Message.cases.FailedSendCode]),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
 
-export const ResendCode = AuthenticationBlock.makeCommand("ResendCode", {
+      return ({ email, language }) =>
+        startFlow(email.trim().toLowerCase(), language).pipe(
+          Effect.map((pending) => Message.SucceededSendCode({ pending })),
+          Effect.orElseSucceed(() =>
+            Message.FailedSendCode({
+              error: "SendFailed",
+            }),
+          ),
+          Effect.provideContext(services),
+        )
+    }),
+  )
+}
+
+export class ResendCode extends Command.Service<ResendCode>()("authentication/ResendCode", {
   args: { pending: PendingCode, language: SupportedLanguage },
-  messages: [Message.SucceededResendCode, Message.FailedResendCode],
-  handler: function* () {
-    return ({ pending, language }) =>
-      // Resending within the same flow keeps the request binding; once it expires, start over.
-      requestCode({ flowId: pending.flowId, email: pending.email, language }).pipe(
-        Effect.catch(() => startFlow(pending.email, language)),
-        Effect.map((next) => Message.SucceededResendCode({ pending: next })),
-        Effect.orElseSucceed(() => Message.FailedResendCode({ error: genericError })),
-      )
-  },
-})
+  success: Schema.Union([Message.cases.SucceededResendCode, Message.cases.FailedResendCode]),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
 
-export const WaitForResendCooldown = AuthenticationBlock.makeCommand("WaitForResendCooldown", {
-  args: { sentAt: Schema.Finite },
-  messages: [Message.CompletedWaitForResendCooldown],
-  handler: function* () {
-    return ({ sentAt }) =>
-      Effect.sleep(resendCooldown).pipe(
-        Effect.as(Message.CompletedWaitForResendCooldown({ sentAt })),
-      )
-  },
-})
+      return ({ pending, language }) =>
+        // Resending within the same flow keeps the request binding; once it expires, start over.
+        requestCode({ flowId: pending.flowId, email: pending.email, language }).pipe(
+          Effect.catch(() => startFlow(pending.email, language)),
+          Effect.map((next) => Message.SucceededResendCode({ pending: next })),
+          Effect.orElseSucceed(() => Message.FailedResendCode({ error: genericError })),
+          Effect.provideContext(services),
+        )
+    }),
+  )
+}
 
-export const VerifyCode = AuthenticationBlock.makeCommand("VerifyCode", {
+export class WaitForResendCooldown extends Command.Service<WaitForResendCooldown>()(
+  "authentication/WaitForResendCooldown",
+  {
+    args: { sentAt: Schema.Finite },
+    success: Message.cases.CompletedWaitForResendCooldown,
+  },
+) {
+  static readonly layer = this.toLayer(({ sentAt }) =>
+    Effect.sleep(resendCooldown).pipe(
+      Effect.as(Message.CompletedWaitForResendCooldown({ sentAt })),
+    ),
+  )
+}
+
+export class VerifyCode extends Command.Service<VerifyCode>()("authentication/VerifyCode", {
   args: { pending: PendingCode, code: Schema.String },
-  messages: [Message.SucceededVerifyCode, Message.FailedVerifyCode],
-  handler: function* () {
-    return ({ pending, code }) =>
-      signInWithCode(pending, code).pipe(
-        Effect.map((name) => Message.SucceededVerifyCode({ name })),
-        Effect.orElseSucceed(() =>
-          Message.FailedVerifyCode({
-            error: "CodeFailed",
-          }),
-        ),
-      )
-  },
-})
+  success: Schema.Union([Message.cases.SucceededVerifyCode, Message.cases.FailedVerifyCode]),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
 
-export const CompleteOnboarding = AuthenticationBlock.makeCommand("CompleteOnboarding", {
-  args: { name: Schema.String, language: SupportedLanguage },
-  messages: [Message.SucceededCompleteOnboarding, Message.FailedCompleteOnboarding],
-  handler: function* () {
-    return ({ name, language }) =>
-      Effect.gen(function* () {
-        const payload = yield* Schema.decodeEffect(OnboardingInput)({
-          name,
-          preferredLanguage: language,
-        })
-        const client = yield* GororobasApiClient
-        const profile = yield* client.people.completeOnboarding({ payload })
-        yield* (yield* SessionAccess).setName(profile.name)
-        return Message.SucceededCompleteOnboarding({ name: profile.name })
-      }).pipe(Effect.orElseSucceed(() => Message.FailedCompleteOnboarding({ error: genericError })))
-  },
-})
+      return ({ pending, code }) =>
+        signInWithCode(pending, code).pipe(
+          Effect.map((name) => Message.SucceededVerifyCode({ name })),
+          Effect.orElseSucceed(() =>
+            Message.FailedVerifyCode({
+              error: "CodeFailed",
+            }),
+          ),
+          Effect.provideContext(services),
+        )
+    }),
+  )
+}
 
-export const SignOut = AuthenticationBlock.makeCommand("SignOut", {
-  messages: [Message.SucceededSignOut, Message.FailedSignOut],
-  handler: function* () {
-    return () =>
-      Effect.flatMap(SessionAccess, (access) => access.signOut).pipe(
-        Effect.as(Message.SucceededSignOut()),
-      )
+export class CompleteOnboarding extends Command.Service<CompleteOnboarding>()(
+  "authentication/CompleteOnboarding",
+  {
+    args: { name: Schema.String, language: SupportedLanguage },
+    success: Schema.Union([
+      Message.cases.SucceededCompleteOnboarding,
+      Message.cases.FailedCompleteOnboarding,
+    ]),
   },
-})
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
 
-export const CheckConnection = AuthenticationBlock.makeCommand("CheckConnection", {
-  messages: [Message.ChangedSessionAccess],
-  handler: function* () {
-    return () =>
-      Effect.gen(function* () {
-        const access = yield* SessionAccess
-        yield* access.connectionChanged
-        yield* access.ensureReady(undefined, true).pipe(Effect.ignore)
-        if (access.read().status === "Ready") yield* fetchProfileName.pipe(Effect.ignore)
-        return Message.ChangedSessionAccess({ state: access.read() })
-      })
+      return ({ name, language }) =>
+        Effect.gen(function* () {
+          const payload = yield* Schema.decodeEffect(OnboardingInput)({
+            name,
+            preferredLanguage: language,
+          })
+          const client = yield* GororobasApiClient
+          const profile = yield* client.people.completeOnboarding({ payload })
+          yield* (yield* SessionAccess).setName(profile.name)
+          return Message.SucceededCompleteOnboarding({ name: profile.name })
+        }).pipe(
+          Effect.orElseSucceed(() => Message.FailedCompleteOnboarding({ error: genericError })),
+          Effect.provideContext(services),
+        )
+    }),
+  )
+}
+
+export class SignOut extends Command.Service<SignOut>()("authentication/SignOut", {
+  success: Schema.Union([Message.cases.SucceededSignOut, Message.cases.FailedSignOut]),
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
+
+      return () =>
+        Effect.flatMap(SessionAccess, (access) => access.signOut).pipe(
+          Effect.as(Message.SucceededSignOut()),
+          Effect.provideContext(services),
+        )
+    }),
+  )
+}
+
+export class CheckConnection extends Command.Service<CheckConnection>()(
+  "authentication/CheckConnection",
+  {
+    success: Message.cases.ChangedSessionAccess,
   },
-})
+) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const services = yield* Effect.context<AuthServices>()
+
+      return () =>
+        Effect.gen(function* () {
+          const access = yield* SessionAccess
+          yield* access.connectionChanged
+          yield* access.ensureReady(undefined, true).pipe(Effect.ignore)
+          if (access.read().status === "Ready") yield* fetchProfileName.pipe(Effect.ignore)
+          return Message.ChangedSessionAccess({ state: access.read() })
+        }).pipe(Effect.provideContext(services))
+    }),
+  )
+}
 
 /** Moves focus to where the next step happens, such as the code field once the email is sent. */
-export const FocusField = AuthenticationBlock.makeCommand("FocusField", {
+export class FocusField extends Command.Service<FocusField>()("authentication/FocusField", {
   args: { id: Schema.String },
-  messages: [Message.CompletedFocusField],
-  handler: function* () {
-    return ({ id }) =>
-      // The field only exists while the sign-in page shows that step.
-      Dom.focus(`#${CSS.escape(id)}`).pipe(
-        Effect.catchTag("ElementNotFound", () => Effect.void),
-        Effect.as(Message.CompletedFocusField()),
-      )
-  },
-})
+  success: Message.cases.CompletedFocusField,
+}) {
+  static readonly layer = this.toLayer(({ id }) =>
+    // The field only exists while the sign-in page shows that step.
+    Effect.sync(() => document.getElementById(id)?.focus()).pipe(
+      Effect.as(Message.CompletedFocusField()),
+    ),
+  )
+}
 
 /** Loads the page again, so nothing loaded for the previous account stays on screen. */
-export const ReloadPage = AuthenticationBlock.makeCommand("ReloadPage", {
-  messages: [Message.CompletedReloadPage],
-  handler: function* () {
-    return () =>
-      Effect.sync(() => window.location.reload()).pipe(Effect.as(Message.CompletedReloadPage()))
-  },
-})
+export class ReloadPage extends Command.Service<ReloadPage>()("authentication/ReloadPage", {
+  success: Message.cases.CompletedReloadPage,
+}) {
+  static readonly layer = this.toLayer(() =>
+    Effect.sync(() => window.location.reload()).pipe(Effect.as(Message.CompletedReloadPage())),
+  )
+}
 
 export const CommandsLayer = Layer.mergeAll(
   FocusField.layer,
@@ -317,3 +373,7 @@ export const CommandsLayer = Layer.mergeAll(
   CheckConnection.layer,
   ReloadPage.layer,
 )
+
+type AuthServices = Effect.Services<
+  typeof AuthenticationClient | typeof SessionAccess | typeof GororobasApiClient
+>

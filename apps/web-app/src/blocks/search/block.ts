@@ -1,21 +1,19 @@
-import { layer as PopoverLayer } from "@foldkit/ui/popover"
 import { Layer } from "effect"
 
-import { layer as DrawerLayer } from "../../ui/drawer"
 import { CommandsLayer } from "./command"
-import { SearchBlock } from "./definition"
+import { SearchDefinition } from "./definition"
 import { init } from "./init"
 import { subscriptions } from "./subscription"
-import { inMessageUpdate, update } from "./update"
+import { update } from "./update"
 import { view } from "./view"
 
-export const layer = SearchBlock.makeLayer({
+export const Search = SearchDefinition.make({
   init,
   update,
-  inMessageUpdate,
   view,
   subscriptions,
-  EffectsLayer: Layer.mergeAll(CommandsLayer, subscriptions.layer),
-}).pipe(Layer.provide(Layer.mergeAll(DrawerLayer, PopoverLayer)))
+})
 
-export { SearchBlock } from "./definition"
+export const layer = Layer.mergeAll(CommandsLayer)
+
+export { SearchDefinition } from "./definition"

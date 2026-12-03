@@ -1,21 +1,20 @@
-import { Effect, Schema, Stream } from "effect"
+import { Effect, Stream } from "effect"
+import { Subscription } from "effect/ui"
 
 import { GororobasApiClient } from "../../../../api-client"
-import { ProfileSettingsEditorBlock } from "./definition"
+import { ProfileSettingsEditorDefinition } from "./definition"
 import { Message } from "./message"
 
-export const subscriptions = ProfileSettingsEditorBlock.makeSubscriptions((entry) => ({
-  profile: entry(
-    "LoadMyProfileSettings",
-    { reloadCount: Schema.Int },
-    {
-      messages: [Message.SucceededLoadProfile, Message.FailedLoadProfile],
-      modelToDependencies: (model) => ({ reloadCount: model.reloadCount }),
-      handler: function* () {
-        const api = yield* GororobasApiClient
+export const subscriptions = ProfileSettingsEditorDefinition.subscriptions(({ model }) => [
+  (() => {
+    const dependencies = { reloadCount: model.reloadCount }
 
-        return () =>
-          Stream.fromEffect(
+    return Subscription.make("LoadMyProfileSettings", [dependencies.reloadCount], () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const api = yield* GororobasApiClient
+
+          return Stream.fromEffect(
             api.people.getMyProfile().pipe(
               Effect.filterOrFail(
                 (profile) => !(profile === null),
@@ -27,20 +26,19 @@ export const subscriptions = ProfileSettingsEditorBlock.makeSubscriptions((entry
               }),
             ),
           )
-      },
-    },
-  ),
-  account: entry(
-    "LoadMyAccount",
-    { reloadCount: Schema.Int },
-    {
-      messages: [Message.SucceededLoadAccount, Message.FailedLoadAccount],
-      modelToDependencies: (model) => ({ reloadCount: model.reloadCount }),
-      handler: function* () {
-        const api = yield* GororobasApiClient
+        }),
+      ),
+    )
+  })(),
+  (() => {
+    const dependencies = { reloadCount: model.reloadCount }
 
-        return () =>
-          Stream.fromEffect(
+    return Subscription.make("LoadMyAccount", [dependencies.reloadCount], () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const api = yield* GororobasApiClient
+
+          return Stream.fromEffect(
             api.people.getMyAccount().pipe(
               Effect.match({
                 onFailure: (error) => Message.FailedLoadAccount({ error: { cause: error } }),
@@ -48,7 +46,8 @@ export const subscriptions = ProfileSettingsEditorBlock.makeSubscriptions((entry
               }),
             ),
           )
-      },
-    },
-  ),
-}))
+        }),
+      ),
+    )
+  })(),
+])

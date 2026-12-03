@@ -1,8 +1,9 @@
 import { Recipe, Style, When } from "@pleat/core"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import type { IconConfig } from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { OVERFLOW_FADE, overflowFadeStyle } from "../styles/overflow-fade"
 import {
@@ -121,19 +122,19 @@ const indicatorStyle = Recipe.make({
   defaults: { size: "regular" },
 })
 
-export type TabNavigationItem = Readonly<{
+export type TabNavigationItem<Message = never> = Readonly<{
   /** Identifies the tab among its siblings, such as its route. */
   key: string
   label: string
   href: string
   isCurrent: boolean
-  maybeIcon?: (config?: IconConfig) => Html
+  maybeIcon?: (config?: IconConfig) => View.Content<Message>
 }>
 
-export type TabNavigationConfig = Readonly<{
+export type TabNavigationConfig<Message = never> = Readonly<{
   /** Names the navigation for assistive technology, such as "Sections of Kale". */
   ariaLabel: string
-  items: ReadonlyArray<TabNavigationItem>
+  items: ReadonlyArray<TabNavigationItem<Message>>
   /** Compact tabs are smaller and leave their icons out, for condensed headers. */
   size?: "regular" | "compact"
   /** Extra styles for the scrolling list, such as bleeding past its column's padding. */
@@ -141,37 +142,38 @@ export type TabNavigationConfig = Readonly<{
 }>
 
 /** Links between a page's sections, underlined by an indicator that slides to the current one. */
-export const view = <Message>(config: TabNavigationConfig, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: TabNavigationConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const size = config.size ?? "regular"
   const hasCurrent = config.items.some((item) => item.isCurrent)
 
-  return h.nav(
-    styledAttributes([h.AriaLabel(config.ariaLabel)], listStyle, ...(config.styles ?? [])),
-    [
+  return h.nav
+    .attr("aria-label", String(config.ariaLabel))
+    .pipe(css(listStyle, ...(config.styles ?? [])))
+    .children([
       ...config.items.map((item) =>
-        h.keyed("a")(
-          item.key,
-          styledAttributes(
-            [h.Href(item.href), h.AriaCurrent(item.isCurrent ? "page" : "false")],
-            tabStyle({ size, isCurrent: item.isCurrent }),
-          ),
-          [
+        h.a
+          .key(item.key)
+          .attr("href", String(item.href))
+          .attr("aria-current", item.isCurrent ? "page" : "false")
+          .pipe(css(tabStyle({ size, isCurrent: item.isCurrent })))
+          .children([
             ...(size === "compact" || item.maybeIcon === undefined
               ? []
               : [item.maybeIcon({ mode: item.isCurrent ? "duotone" : "outline" })]),
             item.label,
-          ],
-        ),
+          ]),
       ),
       // Keyed so patches keep the same element, which is what lets it transition.
       ...(hasCurrent
         ? [
-            h.keyed("span")(
-              "indicator",
-              styledAttributes([h.AriaHidden(true)], indicatorStyle({ size })),
-            ),
+            h.span
+              .key("indicator")
+              .attr("aria-hidden", "true")
+              .pipe(css(indicatorStyle({ size }))),
           ]
         : []),
-    ],
-  )
+    ])
 }

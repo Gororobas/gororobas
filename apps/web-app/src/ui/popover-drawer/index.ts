@@ -1,1 +1,1 @@
-export { PopoverDrawerBlock, layer, type InitConfig, type ViewInputs } from "./popover-drawer"
+export { OpenSurface, popoverDrawer, type ViewInputs } from "./popover-drawer"

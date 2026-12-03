@@ -1,12 +1,14 @@
-import { ProfileSettingsEditorComposition } from "./composition"
-import { Account, AccountDeletion, Profile, SettingSave } from "./model"
+import { AsyncResult } from "effect/reactivity"
 
-export const init = ProfileSettingsEditorComposition.makeInit(() => ({
-  model: {
-    profile: Profile.Loading(),
-    account: Account.Loading(),
+import { ProfileSettingsEditorComposition } from "./composition"
+import { AccountDeletion, SettingSave } from "./model"
+
+export const init = ProfileSettingsEditorComposition.init((_$) => {
+  return {
+    profile: AsyncResult.initial(true),
+    account: AsyncResult.initial(true),
     reloadCount: 0,
     save: SettingSave.Idle(),
     deletion: AccountDeletion.Idle(),
-  },
-}))
+  }
+})

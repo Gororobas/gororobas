@@ -1,19 +1,21 @@
 import { Style } from "@pleat/core"
-import type { ChildAttribute, Html, HtmlBuilder, TextareaAttribute } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
-import { styledAttributes } from "../pleat-attributes"
 import { textControlStyle } from "./view"
 
 const textareaStyle = Style.make({ resize: "vertical", minBlockSize: "5rem" })
 
 export interface AppTextareaConfig<Message> {
-  /** The textarea's attributes, such as the ones `@foldkit/ui`'s Textarea gives `toView`. */
-  readonly attributes: ReadonlyArray<TextareaAttribute<Message> | ChildAttribute>
+  /** The textarea with its value, attributes and events. */
+  readonly textarea: Html.Tags<Message>["textarea"]
   readonly styles?: ReadonlyArray<Style.Style>
 }
 
 /** A multi-line text control that grows vertically when dragged. */
-export const view = <Message>(config: AppTextareaConfig<Message>, h: HtmlBuilder<Message>): Html =>
-  h.textarea(
-    styledAttributes(config.attributes, textControlStyle, textareaStyle, ...(config.styles ?? [])),
-  )
+export const view = <Message>(
+  config: AppTextareaConfig<Message>,
+  _h: Html.H<Message>,
+): View.Content<Message> =>
+  config.textarea.pipe(css(textControlStyle, textareaStyle, ...(config.styles ?? [])))

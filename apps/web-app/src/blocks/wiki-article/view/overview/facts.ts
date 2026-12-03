@@ -1,19 +1,20 @@
 import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option, String as EffectString } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import type { Translator } from "../../../../lib/translations"
 import { AppText } from "../../../../ui/app-text"
 import { Chip } from "../../../../ui/chip"
 import * as Icons from "../../../../ui/icons"
-import { styledAttributes } from "../../../../ui/pleat-attributes"
 import { SectionCard } from "../../../../ui/section-card"
 import { focusRingDeclarations } from "../../../../ui/styles/focus-ring"
 import { borderWidth, breakpoint, duration, radius, space, tones } from "../../../../ui/theme"
 import { UntranslatedNotice } from "../../../../ui/untranslated-notice"
 import type { WikiArticleViewBuilder } from "../../composition"
+import { Message } from "../../message"
 
 const factsStyle = Style.make({ display: "grid" })
 
@@ -69,13 +70,16 @@ type FactNote = Readonly<{
 }>
 
 const withNote = (
-  { content, maybeNote = Option.none() }: Readonly<{ content: Html }> & FactNote,
+  {
+    content,
+    maybeNote = Option.none(),
+  }: Readonly<{ content: View.Content<typeof Message.Type> }> & FactNote,
   h: WikiArticleViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   Option.match(maybeNote, {
     onNone: () => content,
     onSome: (note) =>
-      h.div(styledAttributes([], valueWithNoteStyle), [
+      h.div.pipe(css(valueWithNoteStyle)).children([
         content,
         AppText.view(
           {
@@ -96,12 +100,16 @@ export const fact = (
     maybeDescription = Option.none(),
     maybeNote = Option.none(),
     content,
-  }: Readonly<{ title: string; maybeDescription?: Option.Option<string>; content: Html }> &
+  }: Readonly<{
+    title: string
+    maybeDescription?: Option.Option<string>
+    content: View.Content<typeof Message.Type>
+  }> &
     FactNote,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.div(styledAttributes([], factStyle), [
-    h.div(styledAttributes([], factLabelStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(factStyle)).children([
+    h.div.pipe(css(factLabelStyle)).children([
       AppText.view(
         {
           element: "h3",
@@ -151,7 +159,7 @@ export const chipFact = <Value extends string>(
       explainers?: Readonly<Record<Value, string>>
     }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(Option.filter(maybeValues, EffectArray.isReadonlyArrayNonEmpty), (values) =>
       fact(
@@ -159,8 +167,7 @@ export const chipFact = <Value extends string>(
           title,
           maybeDescription,
           maybeNote,
-          content: h.div(
-            styledAttributes([], chipsStyle),
+          content: h.div.pipe(css(chipsStyle)).children(
             values.map((value) =>
               explainers === undefined
                 ? Chip.view({ label: labels[value] }, h)
@@ -187,16 +194,15 @@ export const freeChipFact = (
     maybeValues,
   }: Readonly<{ title: string; maybeValues: Option.Option<ReadonlyArray<string>> }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(Option.filter(maybeValues, EffectArray.isReadonlyArrayNonEmpty), (values) =>
       fact(
         {
           title,
-          content: h.div(
-            styledAttributes([], chipsStyle),
-            values.map((value) => Chip.view({ label: value }, h)),
-          ),
+          content: h.div
+            .pipe(css(chipsStyle))
+            .children(values.map((value) => Chip.view({ label: value }, h))),
         },
         h,
       ),
@@ -217,7 +223,7 @@ export const textFact = (
       maybeText: Option.Option<string>
     }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(
       Option.filter(maybeText, (text) => EffectString.isNonEmpty(EffectString.trim(text))),
@@ -238,7 +244,7 @@ export const textFact = (
 export const namesFact = (
   { title, names, maybeNote }: Readonly<{ title: string; names: ReadonlyArray<string> }> & FactNote,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.match(names, {
     onEmpty: () => [],
     onNonEmpty: (nonEmpty) => [
@@ -248,8 +254,9 @@ export const namesFact = (
           content: AppText.view(
             {
               element: "p",
-              attributes: styledAttributes([], namesStyle),
-              children: nonEmpty.map((name) => h.span([], [name])),
+              attributes: {},
+              styles: [namesStyle],
+              children: nonEmpty.map((name) => h.span.children([name])),
             },
             h,
           ),
@@ -266,22 +273,21 @@ const displayUrl = (url: URL): string => url.hostname.replace(/^www\./, "")
 const externalLinkFact = (
   { title, url, label }: Readonly<{ title: string; url: URL; label: string }>,
   h: WikiArticleViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   fact(
     {
       title,
       content: AppText.view(
         {
           element: "p",
-          attributes: [],
+          attributes: {},
           children: [
-            h.a(
-              styledAttributes(
-                [h.Href(url.href), h.Target("_blank"), h.Rel("noopener noreferrer")],
-                linkStyle,
-              ),
-              [Icons.link({ size: "sm" }), label],
-            ),
+            h.a
+              .attr("href", String(url.href))
+              .attr("target", "_blank")
+              .attr("rel", "noopener noreferrer")
+              .pipe(css(linkStyle))
+              .children([Icons.link({ size: "sm" }), label]),
           ],
         },
         h,
@@ -294,7 +300,7 @@ const externalLinkFact = (
 export const linkFact = (
   { title, maybeUrl }: Readonly<{ title: string; maybeUrl: Option.Option<URL> }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(maybeUrl, (url) => externalLinkFact({ title, url, label: displayUrl(url) }, h)),
   )
@@ -307,7 +313,7 @@ export const identifierFact = <Id extends string>(
     toUrl,
   }: Readonly<{ title: string; maybeId: Option.Option<Id>; toUrl: (id: Id) => URL }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   EffectArray.fromOption(
     Option.map(maybeId, (id) => externalLinkFact({ title, url: toUrl(id), label: id }, h)),
   )
@@ -321,17 +327,20 @@ export const rangeText = ({
 
 /** The article's facts in one card, or nothing when it has none. */
 export const overviewCard = (
-  { facts, i18n }: Readonly<{ facts: ReadonlyArray<Html>; i18n: Translator }>,
+  {
+    facts,
+    i18n,
+  }: Readonly<{ facts: ReadonlyArray<View.Content<typeof Message.Type>>; i18n: Translator }>,
   h: WikiArticleViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   EffectArray.match(facts, {
-    onEmpty: () => h.empty,
+    onEmpty: () => View.text(""),
     onNonEmpty: (nonEmpty) =>
       SectionCard.view(
         {
           title: i18n._(msg`Overview`),
           icon: Icons.clipboardCheck,
-          children: [h.div(styledAttributes([], factsStyle), nonEmpty)],
+          children: [h.div.pipe(css(factsStyle)).children(nonEmpty)],
         },
         h,
       ),

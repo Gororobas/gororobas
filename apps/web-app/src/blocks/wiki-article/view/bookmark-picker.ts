@@ -2,8 +2,10 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { BookmarkState } from "@gororobas/domain/common/enums"
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
+import { cssClass } from "@pleat/ui"
 import { HashMap, Option } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { loginUrl } from "../../../app/route"
 import { type Translator, translateLabels, translatorFor } from "../../../lib/translations"
@@ -12,7 +14,6 @@ import { AppButton } from "../../../ui/app-button"
 import { AppText } from "../../../ui/app-text"
 import * as Icons from "../../../ui/icons"
 import { bookmarkStateIcon } from "../../../ui/icons/bookmark-icons"
-import { styledAttributes, styledClassName } from "../../../ui/pleat-attributes"
 import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import {
   borderWidth,
@@ -26,7 +27,7 @@ import {
   toneColors,
   tones,
 } from "../../../ui/theme"
-import { BookmarkPickerBinding, type WikiArticleViewBuilder } from "../composition"
+import { articleOverlay, type WikiArticleViewBuilder } from "../composition"
 import { Message } from "../message"
 import { BookmarkSaving, type Model } from "../model"
 import type { Page } from "./shared"
@@ -162,87 +163,78 @@ type PickerState = Readonly<{
 const triggerContent = (
   { page, i18n, states, maybeState }: PickerState,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => [
+): ReadonlyArray<View.Content<typeof Message.Type>> => [
   Option.match(maybeState, {
     onNone: () => Icons.bookmark({ size: "md" }),
     onSome: (state) => bookmarkStateIcon(page.kind, state)({ size: "md" }),
   }),
-  h.span(styledAttributes([], triggerLabelStyle), [
+  h.span.pipe(css(triggerLabelStyle)).children([
     Option.match(maybeState, {
       onNone: () => i18n._(msg`Save to my list`),
       onSome: (state) => states[state],
     }),
   ]),
-  h.span(styledAttributes([h.AriaHidden(true)], chevronWellStyle), [
-    Icons.chevronDown({ size: "sm" }),
-  ]),
+  h.span
+    .attr("aria-hidden", "true")
+    .pipe(css(chevronWellStyle))
+    .children([Icons.chevronDown({ size: "sm" })]),
 ]
 
 /** Each state in the kind's own words, then a way out of the list once saved. */
-const options = (state: PickerState, h: WikiArticleViewBuilder): Html =>
-  h.div(
-    styledAttributes(
-      [h.Role("group"), h.AriaLabel(state.i18n._(msg`Your relationship to this article`))],
-      optionListStyle,
-    ),
-    [
+const options = (
+  state: PickerState,
+  h: WikiArticleViewBuilder,
+): View.Content<typeof Message.Type> =>
+  h.div
+    .attr("role", "group")
+    .attr("aria-label", String(state.i18n._(msg`Your relationship to this article`)))
+    .pipe(css(optionListStyle))
+    .children([
       ...BookmarkState.literals.map((bookmarkState) => {
         const isSelected = Option.contains(state.maybeState, bookmarkState)
 
-        return h.keyed("button")(
-          bookmarkState,
-          styledAttributes(
-            [
-              h.Type("button"),
-              h.AriaPressed(String(isSelected)),
-              h.Disabled(state.isSaving),
-              h.OnClick(
-                Message.SelectedBookmarkState({
-                  maybeState: isSelected ? Option.none() : Option.some(bookmarkState),
-                }),
-              ),
-            ],
-            optionStyle,
-            ...(isSelected ? [selectedOptionStyle] : []),
-          ),
-          [
+        return h.button
+          .key(bookmarkState)
+          .attr("type", "button")
+          .attr("aria-pressed", isSelected ? "true" : "false")
+          .attr("disabled", state.isSaving ? "" : undefined)
+          .on(
+            "click",
+            Message.SelectedBookmarkState({
+              maybeState: isSelected ? Option.none() : Option.some(bookmarkState),
+            }),
+          )
+          .pipe(css(optionStyle, ...(isSelected ? [selectedOptionStyle] : [])))
+          .children([
             bookmarkStateIcon(state.page.kind, bookmarkState)({ mode: "outline", size: "md" }),
-            h.span(styledAttributes([], optionLabelStyle), [state.states[bookmarkState]]),
+            h.span.pipe(css(optionLabelStyle)).children([state.states[bookmarkState]]),
             ...(isSelected ? [Icons.check({ mode: "outline", size: "sm", tone: "accent" })] : []),
-          ],
-        )
+          ])
       }),
       ...(Option.isSome(state.maybeState)
         ? [
-            h.hr(styledAttributes([h.AriaHidden(true)], separatorStyle)),
-            h.button(
-              styledAttributes(
-                [
-                  h.Type("button"),
-                  h.Disabled(state.isSaving),
-                  h.OnClick(Message.SelectedBookmarkState({ maybeState: Option.none() })),
-                ],
-                optionStyle,
-                removeOptionStyle,
-              ),
-              [
+            h.hr.attr("aria-hidden", "true").pipe(css(separatorStyle)),
+            h.button
+              .attr("type", "button")
+              .attr("disabled", state.isSaving ? "" : undefined)
+              .on("click", Message.SelectedBookmarkState({ maybeState: Option.none() }))
+              .pipe(css(optionStyle, removeOptionStyle))
+              .children([
                 Icons.bookmarkX({ mode: "outline", size: "md" }),
-                h.span(styledAttributes([], optionLabelStyle), [
-                  state.i18n._(msg`Remove from my list`),
-                ]),
-              ],
-            ),
+                h.span
+                  .pipe(css(optionLabelStyle))
+                  .children([state.i18n._(msg`Remove from my list`)]),
+              ]),
           ]
         : []),
-    ],
-  )
+    ])
 
 /** Why saving needs an account, and what it brings, for readers who aren't signed in. */
 const signIn = (
   { language, i18n }: Readonly<{ language: SupportedLanguage; i18n: Translator }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.div(styledAttributes([], signInStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(signInStyle)).children([
     AppText.view(
       {
         element: "p",
@@ -253,19 +245,22 @@ const signIn = (
       },
       h,
     ),
-    h.ul(
-      styledAttributes([], benefitListStyle),
-      [
-        i18n._(msg`Keep track of what you want to get to know, and what you already live with`),
-        i18n._(msg`Meet people near you who share the same interests`),
-        i18n._(msg`Share your journey on your profile, if you choose to`),
-      ].map((benefit) =>
-        h.li(styledAttributes([], benefitStyle), [
-          Icons.check({ mode: "outline", size: "sm", tone: "accent" }),
-          AppText.view({ element: "span", appearance: "footnote", children: [benefit] }, h),
-        ]),
+    h.ul
+      .pipe(css(benefitListStyle))
+      .children(
+        [
+          i18n._(msg`Keep track of what you want to get to know, and what you already live with`),
+          i18n._(msg`Meet people near you who share the same interests`),
+          i18n._(msg`Share your journey on your profile, if you choose to`),
+        ].map((benefit) =>
+          h.li
+            .pipe(css(benefitStyle))
+            .children([
+              Icons.check({ mode: "outline", size: "sm", tone: "accent" }),
+              AppText.view({ element: "span", appearance: "footnote", children: [benefit] }, h),
+            ]),
+        ),
       ),
-    ),
     AppButton.view(
       {
         href: loginUrl(language),
@@ -286,7 +281,7 @@ export const view = (
     isSignedIn,
   }: Readonly<{ model: Model; language: SupportedLanguage; page: Page; isSignedIn: boolean }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const states = translateLabels(i18n, bookmarkVocabularies[page.kind].states)
 
@@ -298,24 +293,22 @@ export const view = (
     isSaving: BookmarkSaving.guards.Saving(model.bookmarkSaving),
   }
 
-  return h.div(styledAttributes([], pickerStyle), [
-    h.block(
-      BookmarkPickerBinding.embedView({
-        slotId: model.bookmarkPicker.id,
-        model: model.bookmarkPicker,
-        viewInputs: {
-          title: i18n._(msg`Save to my list`),
-          trigger: {
-            children: triggerContent(state, h),
-            className: styledClassName(triggerStyle),
-            isDisabled: state.isSaving,
-          },
-          toContent: () => [isSignedIn ? options(state, h) : signIn({ language, i18n }, h)],
-          panelClassName: styledClassName(bookmarkPanelStyle),
-          tone: "primary",
+  return h.div.pipe(css(pickerStyle)).children([
+    articleOverlay(h, {
+      model,
+      id: "bookmark-picker",
+      config: {
+        title: i18n._(msg`Save to my list`),
+        trigger: {
+          children: triggerContent(state, h),
+          className: cssClass(triggerStyle),
+          isDisabled: state.isSaving,
         },
-      }),
-    ),
+        toContent: () => [isSignedIn ? options(state, h) : signIn({ language, i18n }, h)],
+        panelClassName: cssClass(bookmarkPanelStyle),
+        tone: "primary",
+      },
+    }),
     ...(BookmarkSaving.guards.Failed(model.bookmarkSaving)
       ? [
           AppText.view(
@@ -323,7 +316,7 @@ export const view = (
               element: "p",
               appearance: "footnote",
               tone: "destructive",
-              attributes: [h.Role("alert")],
+              attributes: { role: "alert" },
               // The failure's details are for diagnostics; readers get what to do next.
               children: [i18n._(msg`Couldn't save. Try again.`)],
             },

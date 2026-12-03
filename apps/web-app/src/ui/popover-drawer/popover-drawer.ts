@@ -1,22 +1,19 @@
-import { PopoverBlock } from "@foldkit/ui"
-import { type AnchorConfig, layer as PopoverLayer } from "@foldkit/ui/popover"
 import { Style, When } from "@pleat/core"
-import { Layer, Schema } from "effect"
-import { Block, Update } from "foldkit"
-import type { Html } from "foldkit/html"
-import { defineInMessageUnion, defineMessageUnion } from "foldkit/message"
+import { css } from "@pleat/ui"
+import { Schema } from "effect"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { Popover } from "effect/ui/kit"
 
 import * as AppDrawer from "../app-drawer/view"
-import { popoverBackdropStyle, popoverPanelStyle } from "../app-popover/styles"
-import { DrawerBlock, layer as DrawerLayer } from "../drawer"
-import { styledAttributes } from "../pleat-attributes"
+import {
+  popoverBackdropStyle,
+  popoverPanelStyle,
+  popoverPositionerStyle,
+} from "../app-popover/styles"
 import { breakpoint, type Tone, toneStyle } from "../theme"
 
-/**
- * Wide screens with a precise pointer open the content in a popover by its trigger; phones,
- * tablets and touch screens in a bottom drawer. The content is the same in both: only how it
- * opens differs.
- */
+/** Wide screens with a precise pointer use a popover. Touch screens use a bottom drawer. */
 const precisePointer = When.all(breakpoint.md, When.media("(hover: hover) and (pointer: fine)"))
 
 const drawerOnlyStyle = Style.make({ display: "contents" }).pipe(
@@ -26,206 +23,95 @@ const popoverOnlyStyle = Style.make({ display: "none" }).pipe(
   Style.when(precisePointer, { display: "contents" }),
 )
 
-// MODEL
-
-const Model = Schema.Struct({
-  /** Tells a parent's keyed instances apart. */
-  id: Schema.String,
-  popover: PopoverBlock.Model,
-  drawer: DrawerBlock.Model,
-})
-
-export type Model = typeof Model.Type
-
-const Message = defineMessageUnion({
-  ClickedDrawerTrigger: {},
-})
-
-/** What a parent can ask through its Binding's `requestClose`, such as once a choice is made. */
-const InMessage = defineInMessageUnion({
-  RequestedClose: {},
-})
-
-/** Configuration for creating a popover drawer. */
-export type InitConfig = Readonly<{
-  /** Unique on the page: the popover and drawer derive their ids from it. */
-  id: string
-}>
-
-export type ViewInputs = Readonly<{
-  /** Heads the drawer, and names the popover for assistive technology. */
-  title: string
-  trigger: Readonly<{
-    children: ReadonlyArray<Html | string>
-    /** Built with `styledClassName`: view inputs carry plain values. */
+export interface ViewInputs<Message = never> {
+  readonly title: string
+  readonly trigger: Readonly<{
+    children: View.Children<Message, never>
     className: string
     ariaLabel?: string
     isDisabled?: boolean
   }>
-  /**
-   * Renders the content. A function, so Foldkit scopes the caller's handlers (such as an option's
-   * `OnClick`) to the caller rather than to this block.
-   */
-  toContent: () => ReadonlyArray<Html>
-  anchor?: AnchorConfig
-  /** The popover panel's own styles, such as a width that fits its content, from `styledClassName`. */
-  panelClassName?: string
-  drawerSize?: AppDrawer.AppDrawerSize
-  tone?: Tone
-}>
+  readonly toContent: () => View.Children<Message, never>
+  readonly anchor?: {
+    readonly placement: "bottom-start" | "bottom-end" | "top-start"
+    readonly gap: number
+    readonly padding: number
+  }
+  readonly panelClassName?: string
+  readonly drawerSize?: AppDrawer.AppDrawerSize
+  readonly tone?: Tone
+}
 
-export const PopoverDrawerKey = Symbol("PopoverDrawer")
+export const OpenSurface = Schema.NullOr(Schema.Literals(["drawer", "popover"]))
+export type OpenSurface = typeof OpenSurface.Type
 
-export const PopoverDrawerBlock = Block.make("PopoverDrawer", {
-  key: PopoverDrawerKey,
-  InitArgs: Block.makeInputContract<readonly [config: InitConfig]>(),
-  view: { kind: "Element", Inputs: Block.makeInputContract<ViewInputs>() },
-  ChildInitContext: Schema.Struct({ id: Schema.String }),
-  InMessage,
-  Model,
-  Message,
-})
+interface Config<Message> extends ViewInputs<Message> {
+  readonly id: string
+  readonly open: OpenSurface
+  readonly onOpenChange: (open: OpenSurface) => Message | undefined
+}
 
-const PopoverBinding = PopoverDrawerBlock.makeRequiredFieldBinding(PopoverBlock, {
-  field: "popover",
-  init: { contextToArgs: ({ id }) => [{ id: `${id}-popover`, isAnimated: true }] },
-}).withOutMessagePolicy({
-  fold: PopoverDrawerBlock.makeOutMessageFold(PopoverBlock, {
-    Opened: PopoverDrawerBlock.makeNoopStep,
-    Closed: PopoverDrawerBlock.makeNoopStep,
-  }),
-})
+export const popoverDrawer = <Message>(h: Html.H<Message>, config: Config<Message>) => {
+  const trigger = h.button
+    .class(config.trigger.className)
+    .attr("type", "button")
+    .attr("aria-label", config.trigger.ariaLabel)
+    .disabled(config.trigger.isDisabled ?? false)
+    .children(config.trigger.children)
 
-const DrawerBinding = PopoverDrawerBlock.makeRequiredFieldBinding(DrawerBlock, {
-  field: "drawer",
-  init: { contextToArgs: ({ id }) => [{ id: `${id}-drawer`, isAnimated: true }] },
-}).withOutMessagePolicy({
-  fold: PopoverDrawerBlock.makeOutMessageFold(DrawerBlock, {
-    Opened: PopoverDrawerBlock.makeNoopStep,
-    Closed: PopoverDrawerBlock.makeNoopStep,
-  }),
-})
-
-const PopoverDrawerComposition = PopoverDrawerBlock.makeComposition({
-  bindings: [PopoverBinding, DrawerBinding],
-})
-
-// UPDATE
-
-const init = PopoverDrawerComposition.makeInit((config: InitConfig) => ({
-  childInitContext: { id: config.id },
-  model: { id: config.id },
-}))
-
-const update = PopoverDrawerComposition.makeUpdate({
-  ClickedDrawerTrigger: DrawerBinding.requestOpen(),
-})
-
-const inMessageUpdate = PopoverDrawerComposition.makeInMessageUpdate({
-  RequestedClose: (model) =>
-    Update.combineSteps([PopoverBinding.requestClose(), DrawerBinding.requestClose()])(model),
-})
-
-// VIEW
-
-const view = PopoverDrawerComposition.makeView.withInputs<ViewInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, viewInputs, h): Html => {
-    const { trigger } = viewInputs
-    const isDisabled = trigger.isDisabled ?? false
-
-    const triggerAttributes = [
-      h.Class(trigger.className),
-      h.Type("button"),
-      h.Disabled(isDisabled),
-      ...(trigger.ariaLabel === undefined ? [] : [h.AriaLabel(trigger.ariaLabel)]),
-    ]
-
-    return h.div(
-      [],
-      [
-        h.div(styledAttributes([], drawerOnlyStyle), [
-          h.button(
-            styledAttributes([
-              ...triggerAttributes,
-              h.AriaHasPopup("dialog"),
-              h.AriaExpanded(model.drawer.dialog.isOpen),
-              h.OnClick(Message.ClickedDrawerTrigger()),
-            ]),
-            trigger.children,
+  return h.div.children(
+    h.div.pipe(css(drawerOnlyStyle)).children(
+      AppDrawer.view(
+        {
+          id: `${config.id}-drawer`,
+          open: config.open === "drawer",
+          onOpenChange: (open) => config.onOpenChange(open ? "drawer" : null),
+          trigger,
+          title: config.title,
+          size: config.drawerSize ?? "narrow",
+          ...(config.tone === undefined ? {} : { tone: config.tone }),
+          children: config.toContent(),
+        },
+        h,
+      ),
+    ),
+    h.div.pipe(css(popoverOnlyStyle)).children(
+      Popover(h, {
+        key: `${config.id}-popover`,
+        props: {
+          id: `${config.id}-popover`,
+          open: config.open === "popover",
+          side: config.anchor?.placement === "top-start" ? "top" : "bottom",
+          align: config.anchor?.placement === "bottom-end" ? "end" : "start",
+          sideOffset: config.anchor?.gap ?? 6,
+          collisionPadding: config.anchor?.padding ?? 8,
+        },
+        onEmit: {
+          RequestedOpen: () => config.onOpenChange("popover"),
+          RequestedClose: () => config.onOpenChange(null),
+          Settled: () => undefined,
+        },
+        view: (popover) =>
+          h.div.children(
+            popover.trigger({ element: trigger }),
+            popover.portal(h.div)?.children(
+              popover.backdrop(h.div)?.pipe(css(popoverBackdropStyle)),
+              popover
+                .positioner(h.div)
+                .pipe(css(popoverPositionerStyle))
+                .children(
+                  popover
+                    .popup(h.div)
+                    .class(config.panelClassName)
+                    .attr("aria-label", config.title)
+                    .pipe(
+                      css(popoverPanelStyle, config.tone !== undefined && toneStyle(config.tone)),
+                    )
+                    .children(config.toContent()),
+                ),
+            ),
           ),
-          h.block(
-            DrawerBinding.embedView({
-              slotId: model.drawer.dialog.id,
-              model: model.drawer,
-              viewInputs: {
-                toView: (render, drawerBuilder) =>
-                  AppDrawer.view(
-                    {
-                      render,
-                      title: viewInputs.title,
-                      size: viewInputs.drawerSize ?? "narrow",
-                      ...(viewInputs.tone === undefined ? {} : { tone: viewInputs.tone }),
-                      children: viewInputs.toContent(),
-                    },
-                    drawerBuilder,
-                  ),
-              },
-            }),
-          ),
-        ]),
-        h.div(styledAttributes([], popoverOnlyStyle), [
-          h.block(
-            PopoverBinding.embedView({
-              slotId: model.popover.id,
-              model: model.popover,
-              viewInputs: {
-                anchor: viewInputs.anchor ?? { placement: "bottom-start", gap: 6, padding: 8 },
-                ariaLabel: viewInputs.title,
-                isDisabled,
-                toView: ({ button, panel, backdrop, isVisible }) =>
-                  h.div(
-                    [],
-                    [
-                      h.button(
-                        // The trigger's own name, when it has one, describes it better than the title.
-                        styledAttributes([...button, ...triggerAttributes]),
-                        trigger.children,
-                      ),
-                      ...(isVisible
-                        ? [
-                            h.div(styledAttributes(backdrop, popoverBackdropStyle)),
-                            h.div(
-                              styledAttributes(
-                                [
-                                  ...panel,
-                                  ...(viewInputs.panelClassName === undefined
-                                    ? []
-                                    : [h.Class(viewInputs.panelClassName)]),
-                                ],
-                                popoverPanelStyle,
-                                ...(viewInputs.tone === undefined
-                                  ? []
-                                  : [toneStyle(viewInputs.tone)]),
-                              ),
-                              viewInputs.toContent(),
-                            ),
-                          ]
-                        : []),
-                    ],
-                  ),
-              },
-            }),
-          ),
-        ]),
-      ],
-    )
-  },
-)
-
-export const layer = PopoverDrawerBlock.makeLayer({
-  init,
-  update,
-  inMessageUpdate,
-  view,
-}).pipe(Layer.provide(Layer.mergeAll(PopoverLayer, DrawerLayer)))
+      }),
+    ),
+  )
+}

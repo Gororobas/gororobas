@@ -6,19 +6,19 @@ import {
 } from "@gororobas/domain/people/domain"
 import { PersonProfileRow } from "@gororobas/domain/profiles/domain"
 import { Schema } from "effect"
-import { AsyncData } from "foldkit"
-import { defineTaggedUnion } from "foldkit/schema"
+import { AsyncResult } from "effect/reactivity"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../../../lib/client-failure"
 
-export const Profile = AsyncData.Schema(PersonProfileRow, ClientFailure)
-export const Account = AsyncData.Schema(MyAccount, ClientFailure)
+export const Profile = AsyncResult.Schema({ success: PersonProfileRow, error: ClientFailure })
+export const Account = AsyncResult.Schema({ success: MyAccount, error: ClientFailure })
 
 /** Each setting saves as soon as it's chosen. */
 export const Setting = Schema.Literals(["ProfileVisibility", "BookmarksVisibility", "Language"])
 export type Setting = typeof Setting.Type
 
-export const SettingSave = defineTaggedUnion({
+export const SettingSave = UiSchema.TaggedEnum({
   Idle: {},
   Saving: { setting: Setting },
   Saved: { setting: Setting },
@@ -40,7 +40,7 @@ export type DeletionBlocker = typeof DeletionBlocker.Type
  * Deleting asks twice before anything happens: first about organizations they're the only member
  * of, then about everything they've shared.
  */
-export const AccountDeletion = defineTaggedUnion({
+export const AccountDeletion = UiSchema.TaggedEnum({
   Idle: {},
   /** `organizationIds`: the organizations they've agreed to delete so far. */
   Asking: { organizationIds: Schema.Array(OrganizationId) },
@@ -58,8 +58,8 @@ export const AccountDeletion = defineTaggedUnion({
 export type AccountDeletion = typeof AccountDeletion.Type
 
 export const Model = Schema.Struct({
-  profile: Profile.schema,
-  account: Account.schema,
+  profile: Profile,
+  account: Account,
   /** Bumped after a failed save, so what's shown matches what's stored. */
   reloadCount: Schema.Int,
   save: SettingSave,

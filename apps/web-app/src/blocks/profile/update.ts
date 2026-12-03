@@ -1,11 +1,11 @@
 import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { PROFILE_COLLECTION_PAGE_SIZE } from "@gororobas/domain/profiles/profile-page"
-import { Array as EffectArray, Match, Option } from "effect"
-import { AsyncData, Update } from "foldkit"
-import { initAndAppend } from "foldkit/binding"
-import { modifyFields } from "foldkit/struct"
+import { Match, Option } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { UiStruct } from "effect/ui"
 
 import type { ClientFailure } from "../../lib/client-failure"
+import { isRefreshing } from "../../lib/load-result"
 import {
   LoadBookmarks,
   LoadContributions,
@@ -13,17 +13,8 @@ import {
   LoadPublications,
   PUBLICATIONS_PAGE_SIZE,
 } from "./command"
-import { PhotoCreditsBinding, ProfileComposition, photoCreditId } from "./composition"
-import { makeFieldsStep, makeStep } from "./definition"
-import {
-  BookmarkResults,
-  type Collection,
-  ContributionResults,
-  type Model,
-  PageResult,
-  PhotoResults,
-  PublicationResults,
-} from "./model"
+import { ProfileComposition } from "./composition"
+import { type Model } from "./model"
 
 type Paged<Item> = Readonly<{
   items: ReadonlyArray<Item>
@@ -31,7 +22,7 @@ type Paged<Item> = Readonly<{
   hasMore: boolean
 }>
 
-type PagedAsyncData<Item> = AsyncData.AsyncData<Paged<Item>, ClientFailure>
+type PagedAsyncData<Item> = AsyncResult.AsyncResult<Paged<Item>, ClientFailure>
 
 /** The first page replaces what was loaded, as its filters changed; later pages append. */
 const withPage = <Item>(
@@ -46,7 +37,7 @@ const withPage = <Item>(
     currentPage === 0
       ? items
       : [
-          ...Option.match(AsyncData.getData(current), {
+          ...Option.match(AsyncResult.value(current), {
             onNone: () => [],
             onSome: (data) => data.items,
           }),
@@ -61,44 +52,37 @@ const withFailure = <Item>(
   current: PagedAsyncData<Item>,
   error: ClientFailure,
 ): PagedAsyncData<Item> =>
-  Option.match(AsyncData.getData(current), {
-    onNone: () => AsyncData.Failure({ error }),
-    onSome: (data) => AsyncData.Stale({ error, data }),
+  Option.match(AsyncResult.value(current), {
+    onNone: () => AsyncResult.fail(error),
+    onSome: (data) =>
+      AsyncResult.fail(error, { previousSuccess: Option.some(AsyncResult.success(data)) }),
   })
 
 /** The page after the loaded ones, unless it's loading already or there's none. */
 const nextPage = <Item>(asyncData: PagedAsyncData<Item>): Option.Option<Paged<Item>> =>
-  Option.filter(
-    AsyncData.getData(asyncData),
-    (data) => data.hasMore && !AsyncData.isRefreshing(asyncData),
-  )
+  Option.filter(AsyncResult.value(asyncData), (data) => data.hasMore && !isRefreshing(asyncData))
 
 const ownerProfileId = (model: Model) =>
-  Option.map(AsyncData.getData(model.pageAsyncData), (page) => page.id)
+  Option.map(AsyncResult.value(model.pageAsyncData), (page) => page.id)
 
-const loadPublicationsStep = (language: SupportedLanguage, currentPage: number) =>
-  makeStep((model) =>
-    Option.match(ownerProfileId(model), {
-      onNone: () => ({ model }),
-      onSome: (profileId) => ({
-        model,
-        commands: [
-          LoadPublications({
-            ownerProfileId: profileId,
-            language,
-            maybeKind: model.maybePublicationKindFilter,
-            currentPage,
-          }),
-        ],
-      }),
+const loadPublications = (
+  model: Model,
+  { language, currentPage }: { readonly language: SupportedLanguage; readonly currentPage: number },
+) =>
+  Option.map(ownerProfileId(model), (profileId) =>
+    LoadPublications.make({
+      ownerProfileId: profileId,
+      language,
+      maybeKind: model.maybePublicationKindFilter,
+      currentPage,
     }),
   )
 
-const loadBookmarksCommand = (
+const loadBookmarks = (
   model: Model,
-  { language, currentPage }: Readonly<{ language: SupportedLanguage; currentPage: number }>,
+  { language, currentPage }: { readonly language: SupportedLanguage; readonly currentPage: number },
 ) =>
-  LoadBookmarks({
+  LoadBookmarks.make({
     handle: model.handle,
     language,
     maybeKind: model.maybeBookmarkKindFilter,
@@ -106,181 +90,188 @@ const loadBookmarksCommand = (
     currentPage,
   })
 
-/** Starts over from the first page, as the bookmark filters changed. */
-const reloadBookmarksStep = (language: SupportedLanguage) =>
-  makeStep((model) => ({
-    model: modifyFields(model, { bookmarksAsyncData: () => BookmarkResults.Loading() }),
-    commands: [loadBookmarksCommand(model, { language, currentPage: 0 })],
-  }))
+export const update = ProfileComposition.update({
+  ChangedOverlay: ($, { overlay }) => $.evolve({ overlay }),
+  SucceededLoadPage: ($, { page }) =>
+    $.evolve({
+      pageAsyncData: AsyncResult.success(page),
+      bookmarksAsyncData: AsyncResult.initial(page.areBookmarksVisible),
+    }).run(
+      LoadPublications.make({
+        ownerProfileId: page.id,
+        language: $.props.language,
+        maybeKind: $.model.maybePublicationKindFilter,
+        currentPage: 0,
+      }),
+      ...(page.areBookmarksVisible
+        ? [loadBookmarks($.model, { language: $.props.language, currentPage: 0 })]
+        : []),
+    ),
+  FailedLoadPage: ($, message) => {
+    const { error } = message
 
-const loadNextPageStep = (language: SupportedLanguage, collection: Collection) =>
-  makeStep((model) =>
-    Match.value(collection).pipe(
+    return $.evolve({
+      pageAsyncData: () => AsyncResult.fail(error),
+      publicationsAsyncData: () => AsyncResult.initial(),
+      bookmarksAsyncData: () => AsyncResult.initial(),
+    })
+  },
+  SucceededLoadPublications: ($, message) => {
+    const { publications, currentPage } = message
+
+    return $.evolve({
+      publicationsAsyncData: (current) =>
+        AsyncResult.success(
+          withPage(current, {
+            items: publications,
+            currentPage,
+            pageSize: PUBLICATIONS_PAGE_SIZE,
+          }),
+        ),
+    })
+  },
+  FailedLoadPublications: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      publicationsAsyncData: (current) => withFailure(current, error),
+    })
+  },
+  SucceededLoadPhotos: ($, { photos, currentPage }) =>
+    $.evolve({
+      photosAsyncData: (current) =>
+        AsyncResult.success(
+          withPage(current, {
+            items: photos,
+            currentPage,
+            pageSize: PROFILE_COLLECTION_PAGE_SIZE,
+          }),
+        ),
+    }),
+  FailedLoadPhotos: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      photosAsyncData: (current) => withFailure(current, error),
+    })
+  },
+  SucceededLoadContributions: ($, message) => {
+    const { contributions, currentPage } = message
+
+    return $.evolve({
+      contributionsAsyncData: (current) =>
+        AsyncResult.success(
+          withPage(current, {
+            items: contributions,
+            currentPage,
+            pageSize: PROFILE_COLLECTION_PAGE_SIZE,
+          }),
+        ),
+    })
+  },
+  FailedLoadContributions: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      contributionsAsyncData: (current) => withFailure(current, error),
+    })
+  },
+  SucceededLoadBookmarks: ($, message) => {
+    const { bookmarks, currentPage } = message
+
+    return $.evolve({
+      bookmarksAsyncData: (current) =>
+        AsyncResult.success(
+          withPage(current, {
+            items: bookmarks,
+            currentPage,
+            pageSize: PROFILE_COLLECTION_PAGE_SIZE,
+          }),
+        ),
+    })
+  },
+  FailedLoadBookmarks: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      bookmarksAsyncData: (current) => withFailure(current, error),
+    })
+  },
+  ReachedCollectionEnd: ($, { collection }) => {
+    const {
+      model,
+      props: { language },
+    } = $
+
+    return Match.value(collection).pipe(
       Match.when("Publications", () =>
         Option.match(nextPage(model.publicationsAsyncData), {
-          onNone: () => ({ model }),
+          onNone: () => model,
           onSome: (data) =>
-            loadPublicationsStep(
-              language,
-              data.loadedPageCount,
-            )(
-              modifyFields(model, {
-                publicationsAsyncData: () => PublicationResults.Refreshing({ data }),
-              }),
+            $.evolve({ publicationsAsyncData: AsyncResult.success(data, { waiting: true }) }).run(
+              ...Option.toArray(
+                loadPublications(model, { language, currentPage: data.loadedPageCount }),
+              ),
             ),
         }),
       ),
       Match.when("Photos", () =>
         Option.match(nextPage(model.photosAsyncData), {
-          onNone: () => ({ model }),
-          onSome: (data) => ({
-            model: modifyFields(model, {
-              photosAsyncData: () => PhotoResults.Refreshing({ data }),
-            }),
-            commands: [LoadPhotos({ handle: model.handle, currentPage: data.loadedPageCount })],
-          }),
+          onNone: () => model,
+          onSome: (data) =>
+            $.evolve({ photosAsyncData: AsyncResult.success(data, { waiting: true }) }).run(
+              LoadPhotos.make({ handle: model.handle, currentPage: data.loadedPageCount }),
+            ),
         }),
       ),
       Match.when("Contributions", () =>
         Option.match(nextPage(model.contributionsAsyncData), {
-          onNone: () => ({ model }),
-          onSome: (data) => ({
-            model: modifyFields(model, {
-              contributionsAsyncData: () => ContributionResults.Refreshing({ data }),
-            }),
-            commands: [
-              LoadContributions({
+          onNone: () => model,
+          onSome: (data) =>
+            $.evolve({ contributionsAsyncData: AsyncResult.success(data, { waiting: true }) }).run(
+              LoadContributions.make({
                 handle: model.handle,
                 language,
                 currentPage: data.loadedPageCount,
               }),
-            ],
-          }),
+            ),
         }),
       ),
       Match.when("Bookmarks", () =>
         Option.match(nextPage(model.bookmarksAsyncData), {
-          onNone: () => ({ model }),
-          onSome: (data) => ({
-            model: modifyFields(model, {
-              bookmarksAsyncData: () => BookmarkResults.Refreshing({ data }),
-            }),
-            commands: [
-              loadBookmarksCommand(model, { language, currentPage: data.loadedPageCount }),
-            ],
-          }),
+          onNone: () => model,
+          onSome: (data) =>
+            $.evolve({ bookmarksAsyncData: AsyncResult.success(data, { waiting: true }) }).run(
+              loadBookmarks(model, { language, currentPage: data.loadedPageCount }),
+            ),
         }),
       ),
       Match.exhaustive,
-    ),
-  )
-
-export const update = ProfileComposition.makeUpdate.withContext((language: SupportedLanguage) => ({
-  SucceededLoadPage: (model, { page }) =>
-    Update.combineSteps([
-      makeFieldsStep(() => ({
-        pageAsyncData: () => PageResult.Success({ data: page }),
-        bookmarksAsyncData: () =>
-          page.areBookmarksVisible ? BookmarkResults.Loading() : BookmarkResults.Idle(),
-      })),
-      loadPublicationsStep(language, 0),
-      makeStep((stepModel) => ({
-        model: stepModel,
-        commands: page.areBookmarksVisible
-          ? [loadBookmarksCommand(stepModel, { language, currentPage: 0 })]
-          : [],
-      })),
-    ])(model),
-  FailedLoadPage: makeFieldsStep.fromMessage(({ error }) => ({
-    pageAsyncData: () => PageResult.Failure({ error }),
-    publicationsAsyncData: () => PublicationResults.Idle(),
-    bookmarksAsyncData: () => BookmarkResults.Idle(),
-  })),
-  SucceededLoadPublications: makeFieldsStep.fromMessage(({ publications, currentPage }) => ({
-    publicationsAsyncData: (current) =>
-      PublicationResults.Success({
-        data: withPage(current, {
-          items: publications,
-          currentPage,
-          pageSize: PUBLICATIONS_PAGE_SIZE,
-        }),
-      }),
-  })),
-  FailedLoadPublications: makeFieldsStep.fromMessage(({ error }) => ({
-    publicationsAsyncData: (current) => withFailure(current, error),
-  })),
-  SucceededLoadPhotos: (model, { photos, currentPage }) =>
-    Update.combineSteps([
-      makeFieldsStep(() => ({
-        photosAsyncData: (current) =>
-          PhotoResults.Success({
-            data: withPage(current, {
-              items: photos,
-              currentPage,
-              pageSize: PROFILE_COLLECTION_PAGE_SIZE,
-            }),
-          }),
-      })),
-      ...EffectArray.dedupe(photos.map((photo) => photoCreditId(photo.id)))
-        .filter((creditId) => !model.photoCredits.some((credit) => credit.id === creditId))
-        .map((creditId) =>
-          makeStep((stepModel) =>
-            initAndAppend(PhotoCreditsBinding, stepModel, {
-              key: creditId,
-              args: [{ id: creditId }],
-            }),
-          ),
-        ),
-    ])(model),
-  FailedLoadPhotos: makeFieldsStep.fromMessage(({ error }) => ({
-    photosAsyncData: (current) => withFailure(current, error),
-  })),
-  SucceededLoadContributions: makeFieldsStep.fromMessage(({ contributions, currentPage }) => ({
-    contributionsAsyncData: (current) =>
-      ContributionResults.Success({
-        data: withPage(current, {
-          items: contributions,
-          currentPage,
-          pageSize: PROFILE_COLLECTION_PAGE_SIZE,
-        }),
-      }),
-  })),
-  FailedLoadContributions: makeFieldsStep.fromMessage(({ error }) => ({
-    contributionsAsyncData: (current) => withFailure(current, error),
-  })),
-  SucceededLoadBookmarks: makeFieldsStep.fromMessage(({ bookmarks, currentPage }) => ({
-    bookmarksAsyncData: (current) =>
-      BookmarkResults.Success({
-        data: withPage(current, {
-          items: bookmarks,
-          currentPage,
-          pageSize: PROFILE_COLLECTION_PAGE_SIZE,
-        }),
-      }),
-  })),
-  FailedLoadBookmarks: makeFieldsStep.fromMessage(({ error }) => ({
-    bookmarksAsyncData: (current) => withFailure(current, error),
-  })),
-  ReachedCollectionEnd: (model, { collection }) => loadNextPageStep(language, collection)(model),
-  ClickedPublicationKindFilter: (model, { maybeKind }) =>
-    Update.combineSteps([
-      makeFieldsStep(() => ({
-        maybePublicationKindFilter: () => maybeKind,
-        publicationsAsyncData: () => PublicationResults.Loading(),
-      })),
-      loadPublicationsStep(language, 0),
-    ])(model),
-  ClickedBookmarkStateFilter: (model, { maybeState }) =>
-    Update.combineSteps([
-      makeFieldsStep(() => ({ maybeBookmarkStateFilter: () => maybeState })),
-      reloadBookmarksStep(language),
-    ])(model),
-  ClickedBookmarkKindFilter: (model, { maybeKind }) =>
-    Update.combineSteps([
-      makeFieldsStep(() => ({ maybeBookmarkKindFilter: () => maybeKind })),
-      reloadBookmarksStep(language),
-    ])(model),
-  ChangedPhotoColumnCount: makeFieldsStep.fromMessage(({ columnCount }) => ({
-    photoColumnCount: () => columnCount,
-  })),
-}))
+    )
+  },
+  ClickedPublicationKindFilter: ($, { maybeKind }) => {
+    const model = UiStruct.evolve($.model, {
+      maybePublicationKindFilter: maybeKind,
+      publicationsAsyncData: AsyncResult.initial(true),
+    })
+    return $.set(model).run(
+      ...Option.toArray(loadPublications(model, { language: $.props.language, currentPage: 0 })),
+    )
+  },
+  ClickedBookmarkStateFilter: ($, { maybeState }) => {
+    const model = UiStruct.evolve($.model, {
+      maybeBookmarkStateFilter: maybeState,
+      bookmarksAsyncData: AsyncResult.initial(true),
+    })
+    return $.set(model).run(loadBookmarks(model, { language: $.props.language, currentPage: 0 }))
+  },
+  ClickedBookmarkKindFilter: ($, { maybeKind }) => {
+    const model = UiStruct.evolve($.model, {
+      maybeBookmarkKindFilter: maybeKind,
+      bookmarksAsyncData: AsyncResult.initial(true),
+    })
+    return $.set(model).run(loadBookmarks(model, { language: $.props.language, currentPage: 0 }))
+  },
+  ChangedPhotoColumnCount: ($, message) => {
+    const { columnCount } = message
+    return $.evolve({
+      photoColumnCount: () => columnCount,
+    })
+  },
+})

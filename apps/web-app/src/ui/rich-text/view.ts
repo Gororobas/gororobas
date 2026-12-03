@@ -8,13 +8,14 @@ import type {
 } from "@gororobas/domain/rich-text/domain"
 import { msg } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Function, Match, Option, Predicate } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import type { Translator } from "../../lib/translations"
 import { audioUrl, imageUrl } from "../../media-urls"
 import { AppText } from "../app-text"
-import { styledAttributes } from "../pleat-attributes"
 import { fontWeight } from "../theme"
 import { borderWidth, fontSize, lineHeight, radius, space, tones } from "../theme"
 
@@ -40,7 +41,10 @@ const quoteStyle = Style.make({
 })
 
 const linkStyle = Style.make({ color: tones.secondary.emphasis, textDecoration: "underline" })
-const referenceStyle = Style.make({ color: tones.accent.emphasis, fontWeight: fontWeight.semibold })
+const referenceStyle = Style.make({
+  color: tones.accent.emphasis,
+  fontWeight: fontWeight.semibold,
+})
 const ruleStyle = Style.make({ borderColor: tones.primary.shade[300] })
 
 const galleryStyle = Style.make({
@@ -73,142 +77,132 @@ const headingAppearances = { 1: "large", 2: "large", 3: "regular" } as const
 
 const markedText = <Message>(
   { text, marks }: Readonly<{ text: string; marks: ReadonlyArray<TiptapMark> }>,
-  h: HtmlBuilder<Message>,
-): Html | string =>
-  EffectArray.reduce(marks, Function.identity<Html | string>(text), (inner, mark) =>
-    Match.value(mark.type).pipe(
-      Match.withReturnType<Html | string>(),
-      Match.when("bold", () =>
-        AppText.view({ element: "strong", attributes: [], children: [inner] }, h),
-      ),
-      Match.when("italic", () =>
-        AppText.view({ element: "em", attributes: [], children: [inner] }, h),
-      ),
-      Match.when("strike", () => h.s([], [inner])),
-      Match.when("code", () => h.code([], [inner])),
-      Match.when("link", () => {
-        const href = mark.attrs?.["href"]
+  h: Html.H<Message>,
+): View.Content<Message> | string =>
+  EffectArray.reduce(
+    marks,
+    Function.identity<View.Content<Message> | string>(text),
+    (inner, mark) =>
+      Match.value(mark.type).pipe(
+        Match.withReturnType<View.Content<Message> | string>(),
+        Match.when("bold", () =>
+          AppText.view({ element: "strong", attributes: {}, children: [inner] }, h),
+        ),
+        Match.when("italic", () =>
+          AppText.view({ element: "em", attributes: {}, children: [inner] }, h),
+        ),
+        Match.when("strike", () => h.s.children([inner])),
+        Match.when("code", () => h.code.children([inner])),
+        Match.when("link", () => {
+          const href = mark.attrs?.["href"]
 
-        return Predicate.isString(href)
-          ? h.a(
-              styledAttributes(
-                [h.Href(href), h.Target("_blank"), h.Rel("noopener noreferrer")],
-                linkStyle,
-              ),
-              [inner],
-            )
-          : inner
-      }),
-      Match.exhaustive,
-    ),
+          return Predicate.isString(href)
+            ? h.a
+                .attr("href", String(href))
+                .attr("target", "_blank")
+                .attr("rel", "noopener noreferrer")
+                .pipe(css(linkStyle))
+                .children([inner])
+            : inner
+        }),
+        Match.exhaustive,
+      ),
   )
 
-const inline = <Message>(node: TiptapInlineNode, h: HtmlBuilder<Message>): Html | string =>
+const inline = <Message>(
+  node: TiptapInlineNode,
+  h: Html.H<Message>,
+): View.Content<Message> | string =>
   Match.value(node).pipe(
-    Match.withReturnType<Html | string>(),
+    Match.withReturnType<View.Content<Message> | string>(),
     Match.discriminatorsExhaustive("type")({
       text: ({ text, marks }) => markedText({ text, marks: marks ?? [] }, h),
-      hardBreak: () => h.br([]),
+      hardBreak: () => h.br,
       entityReference: ({ attrs }) =>
-        h.span(styledAttributes([], referenceStyle), [attrs.labelAtInsertion]),
+        h.span.pipe(css(referenceStyle)).children([attrs.labelAtInsertion]),
     }),
   )
 
 const inlineContent = <Message>(
   content: ReadonlyArray<TiptapInlineNode> | undefined,
-  h: HtmlBuilder<Message>,
+  h: Html.H<Message>,
 ) => (content ?? []).map((node) => inline(node, h))
 
 const galleryItem = <Message>(
   { item, i18n }: Readonly<{ item: MediaGalleryItem; i18n: Translator }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const caption = Option.fromNullishOr(item.caption)
 
   const media = Match.value(item).pipe(
-    Match.withReturnType<Html>(),
+    Match.withReturnType<View.Content<Message>>(),
     Match.when({ source: "MEDIA_ASSET", format: "IMAGE" }, ({ mediaAssetId, alt }) =>
-      h.img(
-        styledAttributes(
-          [
-            h.Src(imageUrl(mediaAssetId, 1280)),
-            h.Alt(alt ?? item.caption ?? ""),
-            h.Attribute("loading", "lazy"),
-          ],
-          galleryImageStyle,
-        ),
-      ),
+      h.img
+        .attr("src", String(imageUrl(mediaAssetId, 1280)))
+        .attr("alt", String(alt ?? item.caption ?? ""))
+        .attr("loading", "lazy")
+        .pipe(css(galleryImageStyle)),
     ),
     Match.when({ source: "MEDIA_ASSET", format: "AUDIO" }, ({ mediaAssetId }) =>
-      h.audio([
-        h.Src(audioUrl(mediaAssetId)),
-        h.Attribute("controls", ""),
-        h.Attribute("preload", "none"),
-      ]),
+      h.audio
+        .attr("src", String(audioUrl(mediaAssetId)))
+        .attr("controls", "")
+        .attr("preload", "none"),
     ),
-    Match.when({ source: "MEDIA_ASSET" }, () => h.span([], [i18n._(msg`Video`)])),
+    Match.when({ source: "MEDIA_ASSET" }, () => h.span.children([i18n._(msg`Video`)])),
     Match.when({ source: "EXTERNAL_EMBED", provider: "YOUTUBE" }, ({ providerData }) =>
-      h.a(
-        styledAttributes(
-          [
-            h.Href(`https://www.youtube.com/watch?v=${providerData.videoId}`),
-            h.Target("_blank"),
-            h.Rel("noopener noreferrer"),
-          ],
-          linkStyle,
-        ),
-        ["Assistir no YouTube"],
-      ),
+      h.a
+        .attr("href", String(`https://www.youtube.com/watch?v=${providerData.videoId}`))
+        .attr("target", "_blank")
+        .attr("rel", "noopener noreferrer")
+        .pipe(css(linkStyle))
+        .children(["Assistir no YouTube"]),
     ),
     Match.when({ source: "EXTERNAL_EMBED", provider: "SPOTIFY" }, ({ providerData }) =>
-      h.a(
-        styledAttributes(
-          [
-            h.Href(
-              `https://open.spotify.com/${providerData.resourceType.toLowerCase()}/${providerData.resourceId}`,
-            ),
-            h.Target("_blank"),
-            h.Rel("noopener noreferrer"),
-          ],
-          linkStyle,
-        ),
-        ["Ouvir no Spotify"],
-      ),
+      h.a
+        .attr(
+          "href",
+          String(
+            `https://open.spotify.com/${providerData.resourceType.toLowerCase()}/${providerData.resourceId}`,
+          ),
+        )
+        .attr("target", "_blank")
+        .attr("rel", "noopener noreferrer")
+        .pipe(css(linkStyle))
+        .children(["Ouvir no Spotify"]),
     ),
     Match.exhaustive,
   )
 
-  return h.figure(styledAttributes([], galleryItemStyle), [
-    media,
-    ...EffectArray.fromOption(
-      Option.map(caption, (text) =>
-        h.figcaption(
-          [],
-          [AppText.view({ element: "span", appearance: "footnote", children: [text] }, h)],
+  return h.figure
+    .pipe(css(galleryItemStyle))
+    .children([
+      media,
+      ...EffectArray.fromOption(
+        Option.map(caption, (text) =>
+          h.figcaption.children([
+            AppText.view({ element: "span", appearance: "footnote", children: [text] }, h),
+          ]),
         ),
       ),
-    ),
-  ])
+    ])
 }
 
 const listItem = <Message>(
   { node, i18n }: Readonly<{ node: TiptapListItemNode; i18n: Translator }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.li(
-    [],
-    node.content.map((child) => block({ node: child, i18n }, h)),
-  )
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.li.children(node.content.map((child) => block({ node: child, i18n }, h)))
 
 const block = <Message>(
   { node, i18n }: Readonly<{ node: TiptapBlockNode; i18n: Translator }>,
-  h: HtmlBuilder<Message>,
-): Html =>
+  h: Html.H<Message>,
+): View.Content<Message> =>
   Match.value(node).pipe(
-    Match.withReturnType<Html>(),
+    Match.withReturnType<View.Content<Message>>(),
     Match.discriminatorsExhaustive("type")({
       paragraph: ({ content }) =>
-        AppText.view({ element: "p", attributes: [], children: inlineContent(content, h) }, h),
+        AppText.view({ element: "p", attributes: {}, children: inlineContent(content, h) }, h),
       heading: ({ attrs, content }) =>
         AppText.view(
           {
@@ -220,40 +214,37 @@ const block = <Message>(
           },
           h,
         ),
-      horizontalRule: () => h.hr(styledAttributes([], ruleStyle)),
+      horizontalRule: () => h.hr.pipe(css(ruleStyle)),
       mediaGallery: ({ attrs }) =>
-        h.div(
-          styledAttributes([h.Role("group"), h.AriaLabel(i18n._(msg`Gallery`))], galleryStyle),
-          attrs.items.map((item) => galleryItem({ item, i18n }, h)),
-        ),
+        h.div
+          .attr("role", "group")
+          .attr("aria-label", String(i18n._(msg`Gallery`)))
+          .pipe(css(galleryStyle))
+          .children(attrs.items.map((item) => galleryItem({ item, i18n }, h))),
       blockquote: ({ content }) =>
         AppText.view(
           {
             element: "blockquote",
-            attributes: styledAttributes([], quoteStyle),
+            attributes: {},
+            styles: [quoteStyle],
             children: content.map((child) => block({ node: child, i18n }, h)),
           },
           h,
         ),
       bulletList: ({ content }) =>
-        h.ul(
-          styledAttributes([], listStyle, bulletListStyle),
-          content.map((item) => listItem({ node: item, i18n }, h)),
-        ),
+        h.ul
+          .pipe(css(listStyle, bulletListStyle))
+          .children(content.map((item) => listItem({ node: item, i18n }, h))),
       orderedList: ({ content }) =>
-        h.ol(
-          styledAttributes([], listStyle, orderedListStyle),
-          content.map((item) => listItem({ node: item, i18n }, h)),
-        ),
+        h.ol
+          .pipe(css(listStyle, orderedListStyle))
+          .children(content.map((item) => listItem({ node: item, i18n }, h))),
     }),
   )
 
 /** Renders stored rich text with the app's typography. */
 export const view = <Message>(
   { document, i18n }: Readonly<{ document: TiptapDocument; i18n: Translator }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    styledAttributes([], documentStyle),
-    document.content.map((node) => block({ node, i18n }, h)),
-  )
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(css(documentStyle)).children(document.content.map((node) => block({ node, i18n }, h)))

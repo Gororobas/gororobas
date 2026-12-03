@@ -1,12 +1,12 @@
 import { MediaAssetId } from "@gororobas/domain/common/ids"
 import { PersonProfileRow } from "@gororobas/domain/profiles/domain"
 import { Schema } from "effect"
-import { defineMessageUnion } from "foldkit/message"
+import { UiSchema } from "effect/ui"
 
 import { ClientFailure } from "../../../../lib/client-failure"
 import { SaveError } from "./model"
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   SucceededLoadProfile: { profile: PersonProfileRow },
   FailedLoadProfile: { error: ClientFailure },
 

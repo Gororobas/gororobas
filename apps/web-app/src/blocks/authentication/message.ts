@@ -1,11 +1,10 @@
 import { Schema } from "effect"
-import { defineMessageUnion } from "foldkit/message"
-import { defineTaggedUnion } from "foldkit/schema"
+import { UiSchema } from "effect/ui"
 
 import { SessionState } from "../../session-access"
 import { AuthenticationNotice, PendingCode } from "./model"
 
-export const RestoredSession = defineTaggedUnion({
+export const RestoredSession = UiSchema.TaggedEnum({
   SignedOut: {},
   AwaitingCode: { pending: PendingCode, canResend: Schema.Boolean },
   SignedIn: { name: Schema.NullOr(Schema.String), connection: SessionState.fields.status },
@@ -13,7 +12,7 @@ export const RestoredSession = defineTaggedUnion({
   FailedLink: {},
 })
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   UpdatedEmail: { value: Schema.String },
   SubmittedEmail: {},
   UpdatedCode: { value: Schema.String },
@@ -42,7 +41,7 @@ export const Message = defineMessageUnion({
   CompletedReloadPage: {},
 })
 
-export const OutMessage = defineMessageUnion({
+export const OutMessage = UiSchema.TaggedEnum({
   /** A new account got its profile: the app takes them to fill in the rest. */
   CompletedOnboarding: {},
 })

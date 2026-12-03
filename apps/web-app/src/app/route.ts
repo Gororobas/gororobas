@@ -31,9 +31,7 @@ import {
   String as EffectString,
   pipe,
 } from "effect"
-import { Route } from "foldkit"
-import { defineRouteUnion, literal, schemaSegment, slash } from "foldkit/route"
-import type { Url } from "foldkit/url"
+import { Route, UiSchema } from "effect/ui"
 
 import {
   SearchQuery,
@@ -546,7 +544,7 @@ export const emptyObservationLogQuery: ObservationLogQuery = {
 
 // ROUTES
 
-export const ApplicationRoute = defineRouteUnion({
+export const ApplicationRoute = UiSchema.TaggedEnum({
   Search: { query: SearchQuery },
   WikiArticle: { kind: WikiArticleKind, handle: Handle, tab: WikiArticleTab },
   WikiArticleDebug: { wikiArticleId: WikiArticleId },
@@ -559,118 +557,104 @@ export const ApplicationRoute = defineRouteUnion({
 
 export type ApplicationRoute = typeof ApplicationRoute.Type
 
-/** One language's routers, for paths with that language's prefix already removed. */
+/** Path matching uses a route union per language. The query codecs keep the existing localized
+ * parameter names and permissive treatment of unknown filter values. */
 const makeRouters = (slugs: PathSlugs) => {
-  const SearchQueryParameters = searchQueryParameters(slugs)
-  const WikiArticleKindFromSlug = slugCodec(slugs.wikiKinds, WikiArticleKind)
-  const WikiArticleTabFromSlug = slugCodec(slugs.wikiArticleTabs, WikiArticleTab)
-  const ProfileTabFromSlug = slugCodec(slugs.profileTabs, ProfileTab)
+  const searchParameters = searchQueryParameters(slugs)
+  const logParameters = observationLogQueryParameters(slugs)
+  const kind = slugCodec(slugs.wikiKinds, WikiArticleKind)
+  const articleTab = slugCodec(slugs.wikiArticleTabs, WikiArticleTab)
+  const profileTab = slugCodec(slugs.profileTabs, ProfileTab)
+  const editorSection = slugCodec(slugs.profileEditorSections, ProfileEditorSection)
 
-  const home = pipe(
-    Route.root,
-    Route.query(SearchQueryParameters),
-    Route.mapTo(ApplicationRoute.Search),
-  )
-
-  const search = pipe(
-    literal(slugs.search),
-    Route.query(SearchQueryParameters),
-    Route.mapTo(ApplicationRoute.Search),
-  )
-
-  const wikiArticleBase = pipe(
-    schemaSegment("kind", WikiArticleKindFromSlug),
-    slash(schemaSegment("handle", Handle)),
-  )
-
-  const wikiArticleAbout = pipe(
-    wikiArticleBase,
-    Route.mapTo({
-      make: (lookup: { kind: WikiArticleKind; handle: Handle }) =>
-        ApplicationRoute.WikiArticle({ ...lookup, tab: "About" }),
+  const paths = Route.union({
+    Home: Route.make("/"),
+    Search: Route.make(`/${slugs.search}`),
+    Login: Route.make("/login"),
+    ProfileEditorHome: Route.make(`/${slugs.profileEditor}`),
+    ProfileEditorSection: Route.make(`/${slugs.profileEditor}/:section`, {
+      params: { section: editorSection },
     }),
-  )
-
-  const wikiArticleTab = pipe(
-    wikiArticleBase,
-    slash(schemaSegment("tab", WikiArticleTabFromSlug)),
-    Route.mapTo(ApplicationRoute.WikiArticle),
-  )
-
-  const wikiArticleDebug = pipe(
-    literal("wiki"),
-    slash(schemaSegment("wikiArticleId", WikiArticleId)),
-    slash(literal("debug")),
-    Route.mapTo(ApplicationRoute.WikiArticleDebug),
-  )
-
-  const profileBase = pipe(literal(slugs.profile), slash(schemaSegment("handle", Handle)))
-
-  const profileHome = pipe(
-    profileBase,
-    Route.mapTo({
-      make: ({ handle }: { handle: Handle }) => ApplicationRoute.Profile({ handle, tab: "Home" }),
+    ExternalDataAdminDashboard: Route.make(`/${slugs.externalDataAdminDashboard}`),
+    WikiArticleDebug: Route.make("/wiki/:wikiArticleId/debug", {
+      params: { wikiArticleId: WikiArticleId },
     }),
-  )
-
-  const profileTab = pipe(
-    profileBase,
-    slash(schemaSegment("tab", ProfileTabFromSlug)),
-    Route.mapTo(ApplicationRoute.Profile),
-  )
-
-  const login = pipe(literal("login"), Route.mapTo(ApplicationRoute.Login))
-
-  const ProfileEditorSectionFromSlug = slugCodec(slugs.profileEditorSections, ProfileEditorSection)
-
-  const profileEditorHome = pipe(
-    literal(slugs.profileEditor),
-    Route.mapTo({
-      make: () => ApplicationRoute.ProfileEditor({ section: "About" }),
+    ProfileHome: Route.make(`/${slugs.profile}/:handle`, { params: { handle: Handle } }),
+    ProfileTab: Route.make(`/${slugs.profile}/:handle/:tab`, {
+      params: { handle: Handle, tab: profileTab },
     }),
-  )
+    WikiArticleAbout: Route.make("/:kind/:handle", { params: { kind, handle: Handle } }),
+    WikiArticleTab: Route.make("/:kind/:handle/:tab", {
+      params: { kind, handle: Handle, tab: articleTab },
+    }),
+  })
 
-  const profileEditorSection = pipe(
-    literal(slugs.profileEditor),
-    slash(schemaSegment("section", ProfileEditorSectionFromSlug)),
-    Route.mapTo(ApplicationRoute.ProfileEditor),
-  )
+  const parse = (url: Pick<URL, "pathname" | "search">): ApplicationRoute => {
+    const notFound = () => ApplicationRoute.NotFound({ path: url.pathname })
+    const query = Record.fromEntries(new URLSearchParams(url.search))
 
-  const externalDataAdminDashboard = pipe(
-    literal(slugs.externalDataAdminDashboard),
-    Route.query(observationLogQueryParameters(slugs)),
-    Route.mapTo(ApplicationRoute.ExternalDataAdminDashboard),
-  )
+    const search = () =>
+      Option.match(Schema.decodeOption(searchParameters)(query), {
+        onNone: notFound,
+        onSome: ApplicationRoute.Search,
+      })
 
-  const parse = Route.parseUrlWithFallback(
-    Route.oneOf(
-      home,
-      search,
-      login,
-      profileEditorSection,
-      profileEditorHome,
-      externalDataAdminDashboard,
-      wikiArticleDebug,
-      profileTab,
-      profileHome,
-      wikiArticleTab,
-      wikiArticleAbout,
-    ),
-    ApplicationRoute.NotFound,
-  )
+    return Option.match(paths.parse(url.pathname), {
+      onNone: notFound,
+      onSome: (path) =>
+        paths.match(path, {
+          Home: search,
+          Search: search,
+          Login: () => ApplicationRoute.Login(),
+          ProfileEditorHome: () => ApplicationRoute.ProfileEditor({ section: "About" }),
+          ProfileEditorSection: ({ params }) => ApplicationRoute.ProfileEditor(params),
+          ExternalDataAdminDashboard: () =>
+            Option.match(Schema.decodeOption(logParameters)(query), {
+              onNone: notFound,
+              onSome: ApplicationRoute.ExternalDataAdminDashboard,
+            }),
+          WikiArticleDebug: ({ params }) => ApplicationRoute.WikiArticleDebug(params),
+          ProfileHome: ({ params }) => ApplicationRoute.Profile({ ...params, tab: "Home" }),
+          ProfileTab: ({ params }) => ApplicationRoute.Profile(params),
+          WikiArticleAbout: ({ params }) =>
+            ApplicationRoute.WikiArticle({ ...params, tab: "About" }),
+          WikiArticleTab: ({ params }) => ApplicationRoute.WikiArticle(params),
+        }),
+    })
+  }
+
+  const withQuery = (path: string, parameters: Readonly<Record<string, string | undefined>>) => {
+    const search = new URLSearchParams(
+      Record.toEntries(parameters).flatMap(([key, value]) =>
+        value === undefined ? [] : [[key, value]],
+      ),
+    )
+
+    return search.size === 0 ? path : `${path}?${search}`
+  }
 
   return {
     parse,
-    search,
-    login,
-    profileEditorHome,
-    profileEditorSection,
-    externalDataAdminDashboard,
-    wikiArticleDebug,
-    wikiArticleAbout,
-    wikiArticleTab,
-    profileHome,
-    profileTab,
+    search: (query: SearchQuery) =>
+      withQuery(paths.Search.href(), Schema.encodeSync(searchParameters)({ query })),
+    login: paths.Login.href,
+    profileEditorHome: paths.ProfileEditorHome.href,
+    profileEditorSection: (section: ProfileEditorSection) =>
+      paths.ProfileEditorSection.href({ params: { section } }),
+    externalDataAdminDashboard: (query: ObservationLogQuery) =>
+      withQuery(paths.ExternalDataAdminDashboard.href(), Schema.encodeSync(logParameters)(query)),
+    wikiArticleDebug: (wikiArticleId: WikiArticleId) =>
+      paths.WikiArticleDebug.href({ params: { wikiArticleId } }),
+    wikiArticleAbout: (kind: WikiArticleKind, handle: Handle) =>
+      paths.WikiArticleAbout.href({ params: { kind, handle } }),
+    wikiArticleTab: (params: {
+      readonly kind: WikiArticleKind
+      readonly handle: Handle
+      readonly tab: WikiArticleTab
+    }) => paths.WikiArticleTab.href({ params }),
+    profileHome: (handle: Handle) => paths.ProfileHome.href({ params: { handle } }),
+    profileTab: (handle: Handle, tab: ProfileTab) =>
+      paths.ProfileTab.href({ params: { handle, tab } }),
   }
 }
 
@@ -694,13 +678,14 @@ export type LocatedRoute = Readonly<{
  * Paths without a language are today's Portuguese URLs, read so they can redirect to the same page
  * in the reader's language.
  */
-export const urlToLocatedRoute = (url: Url): LocatedRoute => {
+export const urlToLocatedRoute = (address: string): LocatedRoute => {
+  const url = new URL(address, "http://gororobas.test")
   const [, first = "", ...rest] = url.pathname.split("/")
 
   return Schema.is(SupportedLanguage)(first)
     ? {
         maybeLanguage: Option.some(first),
-        route: routers[first].parse({ ...url, pathname: `/${rest.join("/")}` }),
+        route: routers[first].parse({ search: url.search, pathname: `/${rest.join("/")}` }),
       }
     : { maybeLanguage: Option.none(), route: routers.pt.parse(url) }
 }
@@ -708,10 +693,10 @@ export const urlToLocatedRoute = (url: Url): LocatedRoute => {
 export const observationLogQueryOf = ({
   _tag,
   ...query
-}: typeof ApplicationRoute.ExternalDataAdminDashboard.Type): ObservationLogQuery => query
+}: typeof ApplicationRoute.cases.ExternalDataAdminDashboard.Type): ObservationLogQuery => query
 
 export const searchUrl = (language: SupportedLanguage, query: Partial<SearchQuery> = {}): string =>
-  prefixed(language, routers[language].search({ query: { ...emptySearchQuery, ...query } }))
+  prefixed(language, routers[language].search({ ...emptySearchQuery, ...query }))
 
 /** The About tab is the article's bare path. */
 export const wikiArticleUrl = (
@@ -725,12 +710,12 @@ export const wikiArticleUrl = (
   prefixed(
     language,
     tab === "About"
-      ? routers[language].wikiArticleAbout({ kind, handle, tab })
+      ? routers[language].wikiArticleAbout(kind, handle)
       : routers[language].wikiArticleTab({ kind, handle, tab }),
   )
 
 export const wikiArticleDebugUrl = (language: SupportedLanguage, wikiArticleId: WikiArticleId) =>
-  prefixed(language, routers[language].wikiArticleDebug({ wikiArticleId }))
+  prefixed(language, routers[language].wikiArticleDebug(wikiArticleId))
 
 /** The home tab is the profile's bare path. */
 export const profileUrl = (
@@ -740,8 +725,8 @@ export const profileUrl = (
   prefixed(
     language,
     tab === "Home"
-      ? routers[language].profileHome({ handle, tab })
-      : routers[language].profileTab({ handle, tab }),
+      ? routers[language].profileHome(handle)
+      : routers[language].profileTab(handle, tab),
   )
 
 export const loginUrl = (language: SupportedLanguage): string =>
@@ -755,8 +740,8 @@ export const profileEditorUrl = (
   prefixed(
     language,
     section === "About"
-      ? routers[language].profileEditorHome({ section })
-      : routers[language].profileEditorSection({ section }),
+      ? routers[language].profileEditorHome()
+      : routers[language].profileEditorSection(section),
   )
 
 export const observationLogUrl = (
@@ -786,11 +771,23 @@ export const applicationRouteUrl = (language: SupportedLanguage, route: Applicat
   })
 
 /** Where a path without a language goes: the same page in `language`, keeping unknown paths. */
-export const languageRedirectUrl = (language: SupportedLanguage, url: Url): string => {
-  const { route } = urlToLocatedRoute(url)
-  const search = Option.match(url.search, { onNone: () => "", onSome: (query) => `?${query}` })
-
+export const languageRedirectUrl = (language: SupportedLanguage, address: string): string => {
+  const url = new URL(address, "http://gororobas.test")
+  const { route } = urlToLocatedRoute(address)
   return ApplicationRoute.guards.NotFound(route)
-    ? prefixed(language, `${url.pathname}${search}`)
+    ? prefixed(language, `${url.pathname}${url.search}`)
     : applicationRouteUrl(language, route)
 }
+
+/** The browser router tracks the localized address, including filters changed in place. */
+const browserSearch = Record.fromEntries(
+  Record.values(pathSlugs).flatMap(({ searchKeys, observationLogKeys }) =>
+    [...Record.values(searchKeys), ...Record.values(observationLogKeys)].map(
+      (key) => [key, Schema.optionalKey(Schema.String)] as const,
+    ),
+  ),
+)
+
+export const BrowserRoutes = Route.union({
+  Page: Route.make("/*", { search: browserSearch }),
+})

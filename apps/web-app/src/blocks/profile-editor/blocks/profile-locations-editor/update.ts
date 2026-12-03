@@ -5,10 +5,11 @@ import {
   ProfileLocationPlaceInput as PlaceInput,
 } from "@gororobas/domain/profiles/locations"
 import { DateTime, Array as EffectArray, Option, Order, Result } from "effect"
-import { AsyncData, Update } from "foldkit"
-import { modifyFields } from "foldkit/struct"
+import { AsyncResult } from "effect/reactivity"
+import { UiStruct } from "effect/ui"
 
 import { DeviceLocation, elevationWithin } from "../../../../lib/device-location"
+import { LoadPlace } from "./command"
 import {
   type DateParts,
   DeleteLocation,
@@ -20,16 +21,14 @@ import {
   CONFIRM_DELETE_BUTTON_ID,
   entryMenuButtonId,
   ProfileLocationsEditorComposition,
-  PlaceComboboxBinding,
   placeFieldId,
 } from "./composition"
-import { makeFieldsStep, makeStep } from "./definition"
 import { OutMessage } from "./message"
-import { Form, type FormError, Locations, type Model } from "./model"
+import { Form, type FormError, type Model } from "./model"
 
 /** New entries default to how the person shared their latest addition, or to private. */
 const defaultVisibility = (model: Model): InformationVisibility =>
-  Option.match(AsyncData.getData(model.locations), {
+  Option.match(AsyncResult.value(model.locations), {
     onNone: () => "PRIVATE",
     onSome: EffectArray.match({
       onEmpty: (): InformationVisibility => "PRIVATE",
@@ -91,7 +90,7 @@ const editForm = (location: ProfileLocationData): Form => {
 const LocationPlace = ProfileLocationData.fields.place
 
 const withForm = (model: Model, change: (form: Form) => Form): Model =>
-  modifyFields(model, { maybeForm: Option.map(change) })
+  UiStruct.evolve(model, { maybeForm: Option.map(change) })
 
 /** The entered year and month, or why they can't be saved. */
 const dateParts = ({
@@ -121,260 +120,353 @@ const dateParts = ({
 }
 
 /**
- * Empties the place search's text. Closing only rewrites the text of an open combobox, so it
- * opens first.
- */
-const resetCombobox = () =>
-  Update.combineSteps([PlaceComboboxBinding.requestOpen(), PlaceComboboxBinding.requestClose("")])
-
-/**
  * The device's location comes from the application, which reads it when the editor asks. An
  * elevation only applies to a place the device is inside.
  */
-export const update = ProfileLocationsEditorComposition.makeUpdate.withContext(
-  (deviceLocation: DeviceLocation) => ({
-    SucceededLoadLocations: (model, { locations }) => ({
-      model: modifyFields(model, { locations: () => Locations.Success({ data: locations }) }),
-    }),
-    FailedLoadLocations: (model, { error }) => ({
-      model: modifyFields(model, { locations: () => Locations.Failure({ error }) }),
-    }),
+export const update = ProfileLocationsEditorComposition.update({
+  SucceededLoadLocations: ($, message) => {
+    const model = $.model
+    const { locations } = message
 
-    ClickedAddLocation: (model) =>
-      Update.combineSteps(model, [
-        makeFieldsStep(() => ({
-          maybeForm: () => Option.some(emptyForm(defaultVisibility(model))),
-          searchResults: () => [],
-          maybeConfirmingDeleteId: () => Option.none(),
+    return $.set(UiStruct.evolve(model, { locations: () => AsyncResult.success(locations) }))
+  },
+  FailedLoadLocations: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    return $.set(UiStruct.evolve(model, { locations: () => AsyncResult.fail(error) }))
+  },
+
+  UpdatedPlaceInput: ($, { value }) => $.evolve({ placeInput: value }),
+  ChangedPlaceList: ($, { open }) => $.evolve({ isPlaceListOpen: open }),
+  PickedPlace: ($, { id }) => {
+    const model = $.model
+
+    if (id === null) {
+      return $.set(
+        withForm(model, (form) => ({
+          ...form,
+          maybePlace: Option.none(),
+          maybeElevation: Option.none(),
         })),
-        resetCombobox(),
-      ]),
-    ClickedEditLocation: (model, { id }) => {
-      const location = Option.flatMap(AsyncData.getData(model.locations), (locations) =>
-        EffectArray.findFirst(locations, (candidate) => candidate.id === id),
+      ).evolve({ placeInput: "", isPlaceListOpen: false })
+    }
+
+    const selected = model.searchResults.find((place) => place.id === id)
+    if (selected === undefined) return model
+
+    // A place picked from the device's position already has its outline.
+    if (
+      Option.exists(model.maybeForm, (form) =>
+        Option.exists(form.maybePlace, (place) => place.id === selected.id),
       )
+    ) {
+      return $.evolve({ placeInput: gazetteerPlaceLabel(selected), isPlaceListOpen: false })
+    }
 
-      return Option.match(location, {
-        onNone: () => ({ model }),
-        onSome: (existing) => {
-          const form = editForm(existing)
+    return $.set(
+      withForm(model, (form) => ({
+        ...form,
+        maybeElevation: Option.none(),
+        maybeError: Option.none(),
+      })),
+    )
+      .evolve({ placeInput: gazetteerPlaceLabel(selected), isPlaceListOpen: false })
+      .run(LoadPlace.make({ id: selected.id }))
+  },
+  ClickedAddLocation: ($) =>
+    $.evolve({
+      maybeForm: Option.some(emptyForm(defaultVisibility($.model))),
+      searchResults: [],
+      placeInput: "",
+      isPlaceListOpen: false,
+      maybeConfirmingDeleteId: Option.none(),
+    }).run(FocusElement.make({ id: placeFieldId("Place") })),
+  ClickedEditLocation: ($, { id }) => {
+    const location = Option.flatMap(AsyncResult.value($.model.locations), (locations) =>
+      EffectArray.findFirst(locations, (candidate) => candidate.id === id),
+    )
 
-          return Update.combineSteps(model, [
-            makeFieldsStep(() => ({
-              maybeForm: () => Option.some(form),
-              searchResults: () => Option.toArray(form.maybePlace),
-              maybeConfirmingDeleteId: () => Option.none(),
-            })),
-            // The search field starts from the saved place, so people see what they're changing.
-            Option.match(form.maybePlace, {
-              onNone: resetCombobox,
-              onSome: (place) =>
-                PlaceComboboxBinding.requestSelectItem(place.id, gazetteerPlaceLabel(place)),
-            }),
-            // Selecting and resetting focus the search field; a free-text entry focuses its own.
-            ...(form.mode === "FreeText"
-              ? [
-                  makeStep((current) => ({
-                    model: current,
-                    commands: [FocusElement({ id: placeFieldId(form.mode) })],
-                  })),
-                ]
-              : []),
-          ])
-        },
-      })
-    },
-    ClickedCancelForm: (model) => ({
-      model: modifyFields(model, { maybeForm: () => Option.none() }),
-    }),
-    ChoseMode: (model, { mode }) => ({
-      model: withForm(model, (form) => ({ ...form, mode, maybeError: Option.none() })),
-      commands: [FocusElement({ id: placeFieldId(mode) })],
-    }),
-    ToggledOngoing: (model, { isOngoing }) => ({
-      model: withForm(model, (form) => ({ ...form, isOngoing })),
-    }),
-    UpdatedFreeText: (model, { value }) => ({
-      model: withForm(model, (form) => ({ ...form, freeText: value })),
-    }),
-    UpdatedLabel: (model, { value }) => ({
-      model: withForm(model, (form) => ({ ...form, label: value })),
-    }),
-    UpdatedDate: (model, { field, value }) => ({
-      model: withForm(model, (form) => ({ ...form, [field]: value })),
-    }),
-    ChoseVisibility: (model, { visibility }) => ({
-      model: withForm(model, (form) => ({ ...form, visibility })),
-    }),
-    ClickedRemoveElevation: (model) => ({
-      model: withForm(model, (form) => ({ ...form, maybeElevation: Option.none() })),
-    }),
+    return Option.match(location, {
+      onNone: () => $.model,
+      onSome: (existing) => {
+        const form = editForm(existing)
 
-    SucceededSearchPlaces: (model, { places }) => ({
-      model: modifyFields(model, { searchResults: () => places }),
-    }),
-    FailedSearchPlaces: (model) => ({ model }),
-    SucceededLoadPlace: (model, { place }) => ({
-      model: withForm(model, (form) => ({
+        return $.evolve({
+          maybeForm: Option.some(form),
+          searchResults: Option.toArray(form.maybePlace),
+          placeInput: Option.match(form.maybePlace, {
+            onNone: () => "",
+            onSome: gazetteerPlaceLabel,
+          }),
+          isPlaceListOpen: false,
+          maybeConfirmingDeleteId: Option.none(),
+        }).run(FocusElement.make({ id: placeFieldId(form.mode) }))
+      },
+    })
+  },
+  ClickedCancelForm: ($) => {
+    const model = $.model
+
+    return $.set(UiStruct.evolve(model, { maybeForm: () => Option.none() }))
+  },
+  ChoseMode: ($, message) => {
+    const model = $.model
+    const { mode } = message
+
+    return $.set(withForm(model, (form) => ({ ...form, mode, maybeError: Option.none() }))).run(
+      FocusElement.make({ id: placeFieldId(mode) }),
+    )
+  },
+  ToggledOngoing: ($, message) => {
+    const model = $.model
+    const { isOngoing } = message
+
+    return $.set(withForm(model, (form) => ({ ...form, isOngoing })))
+  },
+  UpdatedFreeText: ($, message) => {
+    const model = $.model
+    const { value } = message
+
+    return $.set(withForm(model, (form) => ({ ...form, freeText: value })))
+  },
+  UpdatedLabel: ($, message) => {
+    const model = $.model
+    const { value } = message
+
+    return $.set(withForm(model, (form) => ({ ...form, label: value })))
+  },
+  UpdatedDate: ($, message) => {
+    const model = $.model
+    const { field, value } = message
+
+    return $.set(withForm(model, (form) => ({ ...form, [field]: value })))
+  },
+  ChoseVisibility: ($, message) => {
+    const model = $.model
+    const { visibility } = message
+
+    return $.set(withForm(model, (form) => ({ ...form, visibility })))
+  },
+  ClickedRemoveElevation: ($) => {
+    const model = $.model
+
+    return $.set(withForm(model, (form) => ({ ...form, maybeElevation: Option.none() })))
+  },
+
+  SucceededSearchPlaces: ($, message) => {
+    const model = $.model
+    const { places } = message
+
+    return $.set(UiStruct.evolve(model, { searchResults: () => places }))
+  },
+  FailedSearchPlaces: ($) => {
+    const model = $.model
+
+    return $.set(model)
+  },
+  SucceededLoadPlace: ($, message) => {
+    const model = $.model
+    const { place } = message
+    const { deviceLocation } = $.props
+
+    return $.set(
+      withForm(model, (form) => ({
         ...form,
         maybePlace: Option.some(place),
         maybeElevation: elevationWithin(deviceLocation, place.geometry),
       })),
-    }),
-    FailedLoadPlace: (model) => ({
-      model: withForm(model, (form) => ({
+    )
+  },
+  FailedLoadPlace: ($) => {
+    const model = $.model
+
+    return $.set(
+      withForm(model, (form) => ({
         ...form,
         maybeError: Option.some("PlaceLoadFailed"),
       })),
+    )
+  },
+
+  ClickedUseDeviceLocation: ($) => {
+    const model = $.model
+
+    return $.set(withForm(model, (form) => ({ ...form, deviceLookup: "Locating" }))).emit(
+      OutMessage.RequestedDeviceLocation(),
+    )
+  },
+  SucceededFindMunicipality: ($, { place }) =>
+    $.set(
+      withForm($.model, (form) => ({
+        ...form,
+        mode: "Place",
+        maybePlace: Option.some(place),
+        maybeElevation: elevationWithin($.props.deviceLocation, place.geometry),
+        deviceLookup: "Idle",
+        maybeError: Option.none(),
+      })),
+    ).evolve({
+      searchResults: [place],
+      placeInput: gazetteerPlaceLabel(place),
+      isPlaceListOpen: false,
     }),
+  InformedOfDeviceLocation: ($) => {
+    if (!Option.exists($.model.maybeForm, (form) => form.deviceLookup === "Locating")) {
+      return $.model
+    }
 
-    ClickedUseDeviceLocation: (model) => ({
-      model: withForm(model, (form) => ({ ...form, deviceLookup: "Locating" })),
-      outMessage: OutMessage.RequestedDeviceLocation(),
-    }),
-    SucceededFindMunicipality: (model, { place }) =>
-      Update.combineSteps(model, [
-        makeStep((current) => ({
-          model: modifyFields(
-            withForm(current, (form) => ({
-              ...form,
-              mode: "Place",
-              maybePlace: Option.some(place),
-              maybeElevation: elevationWithin(deviceLocation, place.geometry),
-              deviceLookup: "Idle",
-              maybeError: Option.none(),
-            })),
-            { searchResults: () => [place] },
-          ),
-        })),
-        PlaceComboboxBinding.requestSelectItem(place.id, gazetteerPlaceLabel(place)),
-      ]),
-    FailedFindMunicipality: (model, { reason }) => ({
-      model: withForm(model, (form) => ({ ...form, deviceLookup: reason })),
-    }),
+    return DeviceLocation.match($.props.deviceLocation, {
+      Unrequested: () => $.model,
+      Locating: () => $.model,
+      Located: ({ coordinates }) => $.run(FindMunicipality.make({ coordinates })),
+      Unavailable: () =>
+        $.set(withForm($.model, (form) => ({ ...form, deviceLookup: "Unavailable" }))),
+    })
+  },
+  FailedFindMunicipality: ($, message) => {
+    const model = $.model
+    const { reason } = message
 
-    CompletedFocusElement: (model) => ({ model }),
+    return $.set(withForm(model, (form) => ({ ...form, deviceLookup: reason })))
+  },
 
-    SubmittedForm: (model) =>
-      Option.match(model.maybeForm, {
-        onNone: () => ({ model }),
-        onSome: (form) => {
-          const fail = (error: FormError) => ({
-            model: withForm(model, (current) => ({ ...current, maybeError: Option.some(error) })),
-          })
-          const start = dateParts({ year: form.startYear, month: form.startMonth, name: "Start" })
-          if (Result.isFailure(start)) return fail(start.failure)
-          const end = form.isOngoing
-            ? Result.succeed(Option.none<DateParts>())
-            : dateParts({ year: form.endYear, month: form.endMonth, name: "End" })
-          if (Result.isFailure(end)) return fail(end.failure)
+  CompletedFocusElement: ($) => {
+    const model = $.model
 
-          if (form.mode === "FreeText" && form.freeText.trim() === "") {
-            return fail("FreeTextMissing")
-          }
-          if (form.mode === "Place" && Option.isNone(form.maybePlace)) {
-            return fail("PlaceMissing")
-          }
+    return $.set(model)
+  },
 
-          const place =
-            form.mode === "FreeText" || Option.isNone(form.maybePlace)
-              ? PlaceInput.cases.FreeText.make({ text: form.freeText.trim() })
-              : PlaceInput.cases.GazetteerPlace.make({
-                  gazetteerPlaceId: form.maybePlace.value.id,
-                  label: Option.filter(Option.some(form.label.trim()), (label) => label !== ""),
-                  elevation: form.maybeElevation,
-                })
+  SubmittedForm: ($) => {
+    const model = $.model
 
-          return {
-            model: withForm(model, (current) => ({
-              ...current,
-              isSaving: true,
-              maybeError: Option.none(),
-            })),
-            commands: [
-              SaveLocation({
-                maybeId: form.maybeEditingId,
-                draft: {
-                  place,
-                  maybeStart: start.success,
-                  maybeEnd: end.success,
-                  visibility: form.visibility,
-                },
-              }),
-            ],
-          }
-        },
-      }),
-    SucceededSaveLocation: (model) => ({
-      model: modifyFields(model, {
+    const next = Option.match(model.maybeForm, {
+      onNone: () => ({ model }),
+      onSome: (form) => {
+        const fail = (error: FormError) => ({
+          model: withForm(model, (current) => ({ ...current, maybeError: Option.some(error) })),
+        })
+        const start = dateParts({ year: form.startYear, month: form.startMonth, name: "Start" })
+        if (Result.isFailure(start)) return fail(start.failure)
+        const end = form.isOngoing
+          ? Result.succeed(Option.none<DateParts>())
+          : dateParts({ year: form.endYear, month: form.endMonth, name: "End" })
+        if (Result.isFailure(end)) return fail(end.failure)
+
+        if (form.mode === "FreeText" && form.freeText.trim() === "") {
+          return fail("FreeTextMissing")
+        }
+        if (form.mode === "Place" && Option.isNone(form.maybePlace)) {
+          return fail("PlaceMissing")
+        }
+
+        const place =
+          form.mode === "FreeText" || Option.isNone(form.maybePlace)
+            ? PlaceInput.cases.FreeText.make({ text: form.freeText.trim() })
+            : PlaceInput.cases.GazetteerPlace.make({
+                gazetteerPlaceId: form.maybePlace.value.id,
+                label: Option.filter(Option.some(form.label.trim()), (label) => label !== ""),
+                elevation: form.maybeElevation,
+              })
+
+        return {
+          model: withForm(model, (current) => ({
+            ...current,
+            isSaving: true,
+            maybeError: Option.none(),
+          })),
+          commands: [
+            SaveLocation.make({
+              maybeId: form.maybeEditingId,
+              draft: {
+                place,
+                maybeStart: start.success,
+                maybeEnd: end.success,
+                visibility: form.visibility,
+              },
+            }),
+          ],
+        }
+      },
+    })
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  SucceededSaveLocation: ($) => {
+    const model = $.model
+
+    return $.set(
+      UiStruct.evolve(model, {
         maybeForm: () => Option.none(),
         reloadCount: (count) => count + 1,
       }),
-    }),
-    FailedSaveLocation: (model, { error }) => ({
-      model: withForm(model, (form) => ({
+    )
+  },
+  FailedSaveLocation: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    return $.set(
+      withForm(model, (form) => ({
         ...form,
         isSaving: false,
         maybeError: Option.some(error),
       })),
-    }),
+    )
+  },
 
-    ClickedDeleteLocation: (model, { id }) => ({
-      model: modifyFields(model, {
+  ClickedDeleteLocation: ($, message) => {
+    const model = $.model
+    const { id } = message
+
+    return $.set(
+      UiStruct.evolve(model, {
         maybeConfirmingDeleteId: () => Option.some(id),
         maybeListError: () => Option.none(),
       }),
-      commands: [FocusElement({ id: CONFIRM_DELETE_BUTTON_ID })],
-    }),
-    CancelledDeleteLocation: (model) => ({
-      model: modifyFields(model, { maybeConfirmingDeleteId: () => Option.none() }),
-      commands: EffectArray.fromOption(
+    ).run(FocusElement.make({ id: CONFIRM_DELETE_BUTTON_ID }))
+  },
+  CancelledDeleteLocation: ($) => {
+    const model = $.model
+
+    return $.set(UiStruct.evolve(model, { maybeConfirmingDeleteId: () => Option.none() })).run(
+      ...EffectArray.fromOption(
         Option.map(model.maybeConfirmingDeleteId, (id) =>
-          FocusElement({ id: entryMenuButtonId(id) }),
+          FocusElement.make({ id: entryMenuButtonId(id) }),
         ),
       ),
-    }),
-    ConfirmedDeleteLocation: (model, { id }) => ({
-      model: modifyFields(model, {
+    )
+  },
+  ConfirmedDeleteLocation: ($, message) => {
+    const model = $.model
+    const { id } = message
+
+    return $.set(
+      UiStruct.evolve(model, {
         maybeConfirmingDeleteId: () => Option.none(),
         maybeDeletingId: () => Option.some(id),
         maybeListError: () => Option.none(),
       }),
-      commands: [DeleteLocation({ id })],
-    }),
-    SucceededDeleteLocation: (model) => ({
-      model: modifyFields(model, {
+    ).run(DeleteLocation.make({ id }))
+  },
+  SucceededDeleteLocation: ($) => {
+    const model = $.model
+
+    return $.set(
+      UiStruct.evolve(model, {
         maybeDeletingId: () => Option.none(),
         reloadCount: (count) => count + 1,
       }),
-    }),
-    FailedDeleteLocation: (model) => ({
-      model: modifyFields(model, {
+    )
+  },
+  FailedDeleteLocation: ($) => {
+    const model = $.model
+
+    return $.set(
+      UiStruct.evolve(model, {
         maybeDeletingId: () => Option.none(),
         maybeListError: () => Option.some("DeleteFailed" as const),
       }),
-    }),
-  }),
-)
-
-/** Finds the municipality around the device, once the application has read where it is. */
-export const inMessageUpdate = ProfileLocationsEditorComposition.makeInMessageUpdate.withContext(
-  (deviceLocation: DeviceLocation) => ({
-    InformedOfDeviceLocation: (model) => {
-      const isLocating = Option.exists(model.maybeForm, (form) => form.deviceLookup === "Locating")
-
-      if (!isLocating) {
-        return { model }
-      }
-
-      return DeviceLocation.match(deviceLocation, {
-        Unrequested: () => ({ model }),
-        Locating: () => ({ model }),
-        Located: ({ coordinates }) => ({ model, commands: [FindMunicipality({ coordinates })] }),
-        Unavailable: () => ({
-          model: withForm(model, (form) => ({ ...form, deviceLookup: "Unavailable" })),
-        }),
-      })
-    },
-  }),
-)
+    )
+  },
+})

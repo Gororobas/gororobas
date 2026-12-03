@@ -1,8 +1,9 @@
 import { Style, When } from "@pleat/core"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import * as Icons from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { borderWidth, fontSize, lineHeight, radius, space, tones } from "../theme"
 import { chipStyle } from "./view"
 
@@ -42,36 +43,28 @@ export type ExplainedChipConfig = Readonly<{
 /** A value chip whose explainer opens beside it, such as what an "Emergent" stratum means. */
 export const view = <Message>(
   { id, label, explainer }: ExplainedChipConfig,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const anchor = `--${id}`
 
-  return h.span(
-    [],
-    [
-      h.button(
-        styledAttributes(
-          [
-            h.Type("button"),
-            h.Attribute("popovertarget", id),
-            // Hovering or focusing also shows it, where interest invokers are supported.
-            h.Attribute("interestfor", id),
-            h.AriaDescription(`O que significa ${label}?`),
-          ],
+  return h.span.children([
+    h.button
+      .attr("type", "button")
+      .attr("popovertarget", String(id))
+      .attr("interestfor", String(id))
+      .attr("aria-description", String(`O que significa ${label}?`))
+      .pipe(
+        css(
           chipStyle({ appearance: "tag", isInteractive: true }),
           triggerStyle,
           Style.make({ anchorName: anchor }),
         ),
-        [label, Icons.infoCircle({ size: "sm", mode: "duotone", styles: [iconStyle] })],
-      ),
-      h.div(
-        styledAttributes(
-          [h.Id(id), h.Attribute("popover", "auto")],
-          popoverStyle,
-          Style.make({ positionAnchor: anchor }),
-        ),
-        [explainer],
-      ),
-    ],
-  )
+      )
+      .children([label, Icons.infoCircle({ size: "sm", mode: "duotone", styles: [iconStyle] })]),
+    h.div
+      .id(id)
+      .attr("popover", "auto")
+      .pipe(css(popoverStyle, Style.make({ positionAnchor: anchor })))
+      .children([explainer]),
+  ])
 }

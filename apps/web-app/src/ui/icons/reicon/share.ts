@@ -1,8 +1,8 @@
-import { type Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { reiconGenerator, type IconConfig } from "../reicon-generator.js"
 
-export const share = (config: IconConfig = {}): Html =>
+export const share = (config: IconConfig = {}): View.Content<never> =>
   reiconGenerator(
     {
       duotone:

@@ -1,12 +1,13 @@
-import { Update } from "foldkit"
+import { DeviceLocation } from "../../lib/device-location"
+import { LocateDevice } from "./command"
+import { ProfileEditorComposition } from "./composition"
+import { OutMessage } from "./message"
 
-import { LocationsBinding, ProfileEditorComposition } from "./composition"
-import { makeFieldsStep } from "./definition"
-
-export const update = ProfileEditorComposition.makeUpdate({
-  CompletedLocateDevice: (model, { deviceLocation }) =>
-    Update.combineSteps([
-      makeFieldsStep(() => ({ deviceLocation: () => deviceLocation })),
-      LocationsBinding.informOfDeviceLocation(deviceLocation),
-    ])(model),
+export const update = ProfileEditorComposition.update({
+  RequestedDeviceLocation: ($) =>
+    $.evolve({ deviceLocation: DeviceLocation.Locating() }).run(LocateDevice.make()),
+  CompletedLocateDevice: ($, { deviceLocation }) => $.evolve({ deviceLocation }),
+  RequestedSignOut: ($) => $.emit(OutMessage.RequestedSignOut()),
+  ChoseLanguage: ($, { language }) => $.emit(OutMessage.ChoseLanguage({ language })),
+  DeletedAccount: ($) => $.emit(OutMessage.DeletedAccount()),
 })

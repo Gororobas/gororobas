@@ -2,11 +2,12 @@ import { describe, expect, it } from "@effect/vitest"
 import { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { Handle } from "@gororobas/domain/common/primitives"
 import { WikiArticleKind } from "@gororobas/domain/wiki/domain"
-import { Array as EffectArray, Match, Option, Schema, String as EffectString } from "effect"
-import { fromString } from "foldkit/url"
+import { Array as EffectArray, Effect, Match, Option, Schema, String as EffectString } from "effect"
+import { Router } from "effect/ui"
 
 import {
   ApplicationRoute,
+  BrowserRoutes,
   ProfileEditorSection,
   ProfileTab,
   WikiArticleTab,
@@ -25,10 +26,6 @@ import {
   everything,
   wikiScope,
 } from "./search-query"
-
-const urlOf = (path: string) => Option.getOrThrow(fromString(`http://localhost${path}`))
-
-const parse = (path: string) => urlToLocatedRoute(urlOf(path))
 
 const located = (language: SupportedLanguage, route: ApplicationRoute) => ({
   maybeLanguage: Option.some(language),
@@ -97,19 +94,20 @@ describe("search URLs", () => {
     "a search query survives its URL in every language",
     [SupportedLanguage, TypedSearchQuery],
     ([language, query]) => {
-      expect(parse(searchUrl(language, query))).toEqual(
+      expect(urlToLocatedRoute(searchUrl(language, query))).toEqual(
         located(language, ApplicationRoute.Search({ query: normalized(query) })),
       )
     },
   )
 
   it("reads unknown filter values as absent instead of failing the page", () => {
-    expect(parse("/pt/buscar?secao=enciclopedia&tipo=planetas&usos=medicinal").route).toEqual(
-      ApplicationRoute.Search({ query: { ...emptySearchQuery, scope: wikiScope() } }),
-    )
+    expect(
+      urlToLocatedRoute("/pt/buscar?secao=enciclopedia&tipo=planetas&usos=medicinal").route,
+    ).toEqual(ApplicationRoute.Search({ query: { ...emptySearchQuery, scope: wikiScope() } }))
 
     expect(
-      parse("/en/search?section=encyclopedia&kind=plants&uses=medicinal,levitation").route,
+      urlToLocatedRoute("/en/search?section=encyclopedia&kind=plants&uses=medicinal,levitation")
+        .route,
     ).toEqual(
       ApplicationRoute.Search({
         query: {
@@ -130,15 +128,32 @@ describe("search URLs", () => {
   })
 
   it("ignores filters the chosen type and kind don't offer", () => {
-    expect(parse("/en/search?planting=seed&profile=person").route).toEqual(
+    expect(urlToLocatedRoute("/en/search?planting=seed&profile=person").route).toEqual(
       ApplicationRoute.Search({ query: { ...emptySearchQuery, scope: everything } }),
     )
 
-    expect(parse("/en/search?section=encyclopedia&kind=books&planting=seed").route).toEqual(
+    expect(
+      urlToLocatedRoute("/en/search?section=encyclopedia&kind=books&planting=seed").route,
+    ).toEqual(
       ApplicationRoute.Search({
         query: { ...emptySearchQuery, scope: wikiScope(Option.some("BOOK")) },
       }),
     )
+  })
+
+  it.effect("pushes localized filter changes into browser history", () => {
+    const initial = "/es/buscar?seccion=enciclopedia&tipo=vegetales"
+    const filtered = `${initial}&usos=medicinal`
+
+    return Effect.gen(function* () {
+      const router = yield* Router.Router
+
+      yield* router.navigate(filtered)
+      expect(router.location().url).toBe(filtered)
+
+      yield* router.back
+      expect(router.location().url).toBe(initial)
+    }).pipe(Effect.provide(Router.memory({ routes: BrowserRoutes, url: initial })))
   })
 
   it("names parameters in each language", () => {
@@ -155,7 +170,7 @@ describe("wiki article URLs", () => {
     "an article tab survives its localized URL",
     [SupportedLanguage, WikiArticleKind, Handle, WikiArticleTab],
     ([language, kind, handle, tab]) => {
-      expect(parse(wikiArticleUrl(language, { kind, handle, tab }))).toEqual(
+      expect(urlToLocatedRoute(wikiArticleUrl(language, { kind, handle, tab }))).toEqual(
         located(language, ApplicationRoute.WikiArticle({ kind, handle, tab })),
       )
     },
@@ -167,7 +182,7 @@ describe("profile URLs", () => {
     "a profile tab survives its localized URL",
     [SupportedLanguage, Handle, ProfileTab],
     ([language, handle, tab]) => {
-      expect(parse(profileUrl(language, { handle: handle, tab }))).toEqual(
+      expect(urlToLocatedRoute(profileUrl(language, { handle: handle, tab }))).toEqual(
         located(language, ApplicationRoute.Profile({ handle, tab })),
       )
     },
@@ -179,7 +194,7 @@ describe("profile editor URLs", () => {
     "a profile editor section survives its localized URL",
     [SupportedLanguage, ProfileEditorSection],
     ([language, section]) => {
-      expect(parse(profileEditorUrl(language, section))).toEqual(
+      expect(urlToLocatedRoute(profileEditorUrl(language, section))).toEqual(
         located(language, ApplicationRoute.ProfileEditor({ section })),
       )
     },
@@ -191,7 +206,7 @@ describe("paths without a language", () => {
     "redirect to the same page in the detected language",
     [SupportedLanguage, WikiArticleKind, Handle, WikiArticleTab],
     ([language, kind, handle, tab]) => {
-      const legacy = urlOf(wikiArticleUrl("pt", { kind, handle, tab }).slice("/pt".length))
+      const legacy = wikiArticleUrl("pt", { kind, handle, tab }).slice("/pt".length)
 
       expect(languageRedirectUrl(language, legacy)).toBe(
         wikiArticleUrl(language, { kind, handle, tab }),
@@ -200,6 +215,6 @@ describe("paths without a language", () => {
   )
 
   it("keep unknown paths, so the language's not-found page names them", () => {
-    expect(languageRedirectUrl("en", urlOf("/nada/aqui?x=1"))).toBe("/en/nada/aqui?x=1")
+    expect(languageRedirectUrl("en", "/nada/aqui?x=1")).toBe("/en/nada/aqui?x=1")
   })
 })

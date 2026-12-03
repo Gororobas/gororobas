@@ -1,8 +1,9 @@
 import { msg } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
 
 import { profileUrl } from "../../../app/route"
 import type { ClientFailure } from "../../../lib/client-failure"
@@ -11,7 +12,6 @@ import { EmptyState } from "../../../ui/empty-state"
 import * as Icons from "../../../ui/icons"
 import type { IconConfig } from "../../../ui/icons"
 import { LoadingState } from "../../../ui/loading-state"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { PublicationCard } from "../../../ui/publication-card"
 import { RichText } from "../../../ui/rich-text"
 import { SectionCard, cardBleedStyle } from "../../../ui/section-card"
@@ -19,6 +19,7 @@ import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import { breakpoint, fontWeight, radius, space, toneColors, tones } from "../../../ui/theme"
 import { WikiArticleRow } from "../../../ui/wiki-article-row"
 import type { ProfileViewBuilder } from "../composition"
+import { Message } from "../message"
 import { contributionSummary } from "./collections"
 import {
   type ProfileState,
@@ -113,18 +114,21 @@ const sample = <A>(
     title: string
     loadingLabel: string
     i18n: Translator
-    icon: (config?: IconConfig) => Html
-    asyncData: AsyncData.AsyncData<
+    icon: (config?: IconConfig) => View.Content<typeof Message.Type>
+    asyncData: AsyncResult.AsyncResult<
       Readonly<{ items: ReadonlyArray<A>; hasMore: boolean }>,
       ClientFailure
     >
     footerLink: Readonly<{ label: string; href: string }>
     /** What stands in while it loads, shaped like what it shows. */
-    loading: Html
-    render: (items: EffectArray.NonEmptyReadonlyArray<A>, hasMore: boolean) => Html
+    loading: View.Content<typeof Message.Type>
+    render: (
+      items: EffectArray.NonEmptyReadonlyArray<A>,
+      hasMore: boolean,
+    ) => View.Content<typeof Message.Type>
   }>,
   h: ProfileViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   isEmptyData(asyncData)
     ? []
     : [
@@ -141,7 +145,7 @@ const sample = <A>(
                   loading: { label: loadingLabel, skeleton: loading },
                   onData: ({ items, hasMore }) =>
                     EffectArray.match(items, {
-                      onEmpty: () => h.empty,
+                      onEmpty: () => View.text(""),
                       onNonEmpty: (nonEmpty) => render(nonEmpty, hasMore),
                     }),
                 },
@@ -153,7 +157,10 @@ const sample = <A>(
         ),
       ]
 
-const bio = ({ page, language }: ProfileState, h: ProfileViewBuilder): ReadonlyArray<Html> =>
+const bio = (
+  { page, language }: ProfileState,
+  h: ProfileViewBuilder,
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   page.bio === null
     ? []
     : [
@@ -162,9 +169,11 @@ const bio = ({ page, language }: ProfileState, h: ProfileViewBuilder): ReadonlyA
             title: translatorFor(language)._(msg({ message: "About", context: "profile bio" })),
             icon: Icons.user,
             children: [
-              h.div(styledAttributes([], bioStyle), [
-                RichText.view({ document: page.bio, i18n: translatorFor(language) }, h),
-              ]),
+              h.div
+                .pipe(css(bioStyle))
+                .children([
+                  RichText.view({ document: page.bio, i18n: translatorFor(language) }, h),
+                ]),
             ],
           },
           h,
@@ -188,20 +197,20 @@ const publications = (
         label: i18n._(msg`All publications`),
         href: profileUrl(language, { handle: page.handle, tab: "Publications" }),
       },
-      loading: h.div(styledAttributes([], carouselStyle, cardBleedStyle), [
-        h.div(styledAttributes([], carouselItemStyle), [PublicationCard.skeleton(h)]),
-        h.div(styledAttributes([], carouselItemStyle), [PublicationCard.skeleton(h)]),
-      ]),
+      loading: h.div
+        .pipe(css(carouselStyle, cardBleedStyle))
+        .children([
+          h.div.pipe(css(carouselItemStyle)).children([PublicationCard.skeleton(h)]),
+          h.div.pipe(css(carouselItemStyle)).children([PublicationCard.skeleton(h)]),
+        ]),
       render: (all) =>
-        h.div(
-          styledAttributes([], carouselStyle, cardBleedStyle),
-          all
-            .slice(0, PREVIEW_PUBLICATION_COUNT)
-            .map((publication) =>
-              h.keyed("div")(publication.id, styledAttributes([], carouselItemStyle), [
-                PublicationCard.view({ language, publication, maybeToday }, h),
-              ]),
-            ),
+        h.div.pipe(css(carouselStyle, cardBleedStyle)).children(
+          all.slice(0, PREVIEW_PUBLICATION_COUNT).map((publication) =>
+            h.div
+              .key(publication.id)
+              .pipe(css(carouselItemStyle))
+              .children([PublicationCard.view({ language, publication, maybeToday }, h)]),
+          ),
         ),
     },
     h,
@@ -222,48 +231,43 @@ const photos = ({ model, language, page }: ProfileState, h: ProfileViewBuilder) 
         label: i18n._(msg`See all photos`),
         href: profileUrl(language, { handle: page.handle, tab: "Photos" }),
       },
-      loading: h.div(
-        styledAttributes([], photoStripStyle, cardBleedStyle),
-        EffectArray.makeBy(4, () =>
-          LoadingState.bone({ shape: "tile", styles: [photoSkeletonStyle] }, h),
+      loading: h.div
+        .pipe(css(photoStripStyle, cardBleedStyle))
+        .children(
+          EffectArray.makeBy(4, () =>
+            LoadingState.bone({ shape: "tile", styles: [photoSkeletonStyle] }, h),
+          ),
         ),
-      ),
       render: (media, hasMore) => {
         const all = galleryPhotos({ media, language })
         const remaining = all.length - PREVIEW_PHOTO_COUNT
 
-        return h.div(styledAttributes([], photoStripStyle, cardBleedStyle), [
+        return h.div.pipe(css(photoStripStyle, cardBleedStyle)).children([
           ...all.slice(0, PREVIEW_PHOTO_COUNT).map((photo) => {
             const { width, height } = Option.getOrElse(photo.maybeDimensions, () => ({
               width: 1,
               height: 1,
             }))
 
-            return h.keyed("img")(
-              photo.key,
-              styledAttributes(
-                [
-                  h.Src(photo.src(300)),
-                  h.Alt(Option.getOrElse(photo.maybeCaption, () => "")),
-                  h.Attribute("width", String(width)),
-                  h.Attribute("height", String(height)),
-                  h.Attribute("loading", "lazy"),
-                  h.Style({ "aspect-ratio": `${width} / ${height}` }),
-                ],
-                photoThumbnailStyle,
-              ),
-            )
+            return h.img
+              .key(photo.key)
+              .attr("src", String(photo.src(300)))
+              .attr("alt", String(Option.getOrElse(photo.maybeCaption, () => "")))
+              .attr("width", String(String(width)))
+              .attr("height", String(String(height)))
+              .attr("loading", "lazy")
+              .style({ aspectRatio: `${width} / ${height}` })
+              .pipe(css(photoThumbnailStyle))
           }),
           ...(remaining > 0 || hasMore
             ? [
-                h.a(
-                  styledAttributes(
-                    [h.Href(profileUrl(language, { handle: page.handle, tab: "Photos" }))],
-                    morePhotosStyle,
-                  ),
-                  // Only the loaded photos are counted, so more to load reads as an arrow.
-                  hasMore ? [Icons.arrowRight({ size: "md" })] : [`+${remaining}`],
-                ),
+                h.a
+                  .attr(
+                    "href",
+                    String(profileUrl(language, { handle: page.handle, tab: "Photos" })),
+                  )
+                  .pipe(css(morePhotosStyle))
+                  .children(hasMore ? [Icons.arrowRight({ size: "md" })] : [`+${remaining}`]),
               ]
             : []),
         ])
@@ -289,22 +293,21 @@ const bookmarks = ({ model, language, page }: ProfileState, h: ProfileViewBuilde
             label: i18n._(msg`See everything saved`),
             href: profileUrl(language, { handle: page.handle, tab: "Bookmarks" }),
           },
-          loading: h.div(
-            styledAttributes([], bookmarkChipsStyle),
-            EffectArray.makeBy(4, () =>
-              LoadingState.bone({ shape: "pill", styles: [chipSkeletonStyle] }, h),
+          loading: h.div
+            .pipe(css(bookmarkChipsStyle))
+            .children(
+              EffectArray.makeBy(4, () =>
+                LoadingState.bone({ shape: "pill", styles: [chipSkeletonStyle] }, h),
+              ),
             ),
-          ),
           render: (all) =>
-            h.div(
-              styledAttributes([], bookmarkChipsStyle),
-              all
-                .slice(0, PREVIEW_BOOKMARK_COUNT)
-                .map((bookmark) =>
-                  h.keyed("span")(bookmark.article.id, styledAttributes([], bookmarkChipStyle), [
-                    WikiArticleRow.chip({ article: bookmark.article, language }, h),
-                  ]),
-                ),
+            h.div.pipe(css(bookmarkChipsStyle)).children(
+              all.slice(0, PREVIEW_BOOKMARK_COUNT).map((bookmark) =>
+                h.span
+                  .key(bookmark.article.id)
+                  .pipe(css(bookmarkChipStyle))
+                  .children([WikiArticleRow.chip({ article: bookmark.article, language }, h)]),
+              ),
             ),
         },
         h,
@@ -328,23 +331,18 @@ const contributions = ({ model, language, page }: ProfileState, h: ProfileViewBu
       },
       loading: LoadingState.bones({ shape: "rows", count: 2 }, h),
       render: (all) =>
-        h.div(
-          styledAttributes([], listStyle),
+        h.div.pipe(css(listStyle)).children(
           all.slice(0, PREVIEW_CONTRIBUTION_COUNT).map((contribution) =>
-            h.keyed("div")(
-              contribution.article.id,
-              [],
-              [
-                WikiArticleRow.view(
-                  {
-                    article: contribution.article,
-                    language,
-                    maybeSubtitle: Option.some(contributionSummary({ ...contribution, i18n })),
-                  },
-                  h,
-                ),
-              ],
-            ),
+            h.div.key(contribution.article.id).children([
+              WikiArticleRow.view(
+                {
+                  article: contribution.article,
+                  language,
+                  maybeSubtitle: Option.some(contributionSummary({ ...contribution, i18n })),
+                },
+                h,
+              ),
+            ]),
           ),
         ),
     },
@@ -361,12 +359,15 @@ const isEmptyProfile = ({ model, page }: ProfileState): boolean =>
   isEmptyData(model.contributionsAsyncData)
 
 /** A sample of everything the profile shares, each linking to its tab. */
-export const view = (state: ProfileState, h: ProfileViewBuilder): Html => {
+export const view = (
+  state: ProfileState,
+  h: ProfileViewBuilder,
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(state.language)
   const { name } = state.page
 
   return isEmptyProfile(state)
-    ? h.div(styledAttributes([], sectionsStyle), [
+    ? h.div.pipe(css(sectionsStyle)).children([
         EmptyState.view(
           {
             icon: Icons.sprout,
@@ -381,15 +382,13 @@ export const view = (state: ProfileState, h: ProfileViewBuilder): Html => {
           h,
         ),
       ])
-    : h.div(styledAttributes([], sectionsStyle, layoutStyle), [
-        h.div(styledAttributes([], columnStyle), [
-          ...bio(state, h),
-          ...publications(state, h),
-          ...photos(state, h),
-        ]),
-        h.aside(styledAttributes([h.AriaLabel(i18n._(msg`What ${name} follows`))], columnStyle), [
-          ...contributions(state, h),
-          ...bookmarks(state, h),
-        ]),
+    : h.div.pipe(css(sectionsStyle, layoutStyle)).children([
+        h.div
+          .pipe(css(columnStyle))
+          .children([...bio(state, h), ...publications(state, h), ...photos(state, h)]),
+        h.aside
+          .attr("aria-label", String(i18n._(msg`What ${name} follows`)))
+          .pipe(css(columnStyle))
+          .children([...contributions(state, h), ...bookmarks(state, h)]),
       ])
 }

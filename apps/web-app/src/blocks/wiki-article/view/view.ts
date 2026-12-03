@@ -2,9 +2,9 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { WikiArticleQueriedCardData } from "@gororobas/domain/wiki/domain"
 import { msg, select } from "@lingui/core/macro"
 import { Color, Global, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, DateTime, Match, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import {
   type WikiArticleTab,
@@ -14,6 +14,7 @@ import {
 } from "../../../app/route"
 import { wikiScope } from "../../../app/search-query"
 import type { LanguageInputs } from "../../../lib/language"
+import { matchLoaded } from "../../../lib/load-result"
 import { translatorFor } from "../../../lib/translations"
 import { placeKindLabels, wikiKindLabels } from "../../../lib/vocabulary"
 import { nameGender, nameParts, primaryName } from "../../../lib/wiki-article-names"
@@ -22,7 +23,6 @@ import { AppText } from "../../../ui/app-text"
 import { EmptyState } from "../../../ui/empty-state"
 import * as Icons from "../../../ui/icons"
 import { LoadingState } from "../../../ui/loading-state"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import { pageColumnStyle } from "../../../ui/styles/page-column"
 import { blur } from "../../../ui/theme"
@@ -40,6 +40,7 @@ import {
 } from "../../../ui/theme"
 import { Thumbnail } from "../../../ui/thumbnail"
 import { WikiArticleComposition, type WikiArticleViewBuilder } from "../composition"
+import { Message } from "../message"
 import type { Model } from "../model"
 import * as About from "./about"
 import * as Classification from "./classification"
@@ -83,7 +84,7 @@ const debugLinkStyle = Style.make({ alignSelf: "flex-start", flexShrink: 0 })
 const debugLink = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   import.meta.env.DEV
     ? [
         AppButton.view(
@@ -192,7 +193,7 @@ const parentPlant = (page: Page): Option.Option<WikiArticleQueriedCardData> =>
 const parentPlantLink = (
   { card, language }: Readonly<{ card: WikiArticleQueriedCardData; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const gender = nameGender(card)
   // The name is a link, so the message only holds the words that agree with it.
   const prefix = translatorFor(language)._(msg`${select(gender, { other: "Variety of" })}`)
@@ -204,9 +205,10 @@ const parentPlantLink = (
       styles: [parentPlantStyle],
       children: [
         `${prefix} `,
-        h.a(styledAttributes([h.Href(wikiArticleUrl(language, card))], parentPlantLinkStyle), [
-          primaryName(card),
-        ]),
+        h.a
+          .attr("href", String(wikiArticleUrl(language, card)))
+          .pipe(css(parentPlantLinkStyle))
+          .children([primaryName(card)]),
       ],
     },
     h,
@@ -216,16 +218,17 @@ const parentPlantLink = (
 const articleLink = (
   { card, language }: Readonly<{ card: WikiArticleQueriedCardData; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.a(styledAttributes([h.Href(wikiArticleUrl(language, card))], parentPlantLinkStyle), [
-    primaryName(card),
-  ])
+): View.Content<typeof Message.Type> =>
+  h.a
+    .attr("href", String(wikiArticleUrl(language, card)))
+    .pipe(css(parentPlantLinkStyle))
+    .children([primaryName(card)])
 
 /** "Municipality in Boyacá · Colombia", each containing place leading to its own page. */
 const placeLineage = (
   { page, language }: Readonly<{ page: Page; language: SupportedLanguage }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   if (page.kind !== "PLACE") {
     return []
   }
@@ -268,7 +271,7 @@ const headerThumbnail = (
     size,
   }: Readonly<{ language: SupportedLanguage; page: Page; size: "sm" | "md" }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const maybeFirst = mainPhoto(page)
   const { name, gender } = nameParts(page)
 
@@ -284,17 +287,13 @@ const headerThumbnail = (
   )
 
   return Option.isSome(maybeFirst)
-    ? h.a(
-        styledAttributes(
-          [
-            h.Href(
-              wikiArticleUrl(language, { kind: page.kind, handle: page.handle, tab: "Photos" }),
-            ),
-          ],
-          thumbnailLinkStyle,
-        ),
-        [thumbnail],
-      )
+    ? h.a
+        .attr(
+          "href",
+          String(wikiArticleUrl(language, { kind: page.kind, handle: page.handle, tab: "Photos" })),
+        )
+        .pipe(css(thumbnailLinkStyle))
+        .children([thumbnail])
     : thumbnail
 }
 
@@ -306,12 +305,12 @@ const header = (
     tab,
   }: Readonly<{ model: Model; language: SupportedLanguage; page: Page; tab: WikiArticleTab }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.div(styledAttributes([], headerBandStyle, toneStyle("neutral")), [
-    h.header(styledAttributes([], pageColumnStyle, headerStyle), [
-      h.div(styledAttributes([], identityStyle), [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(headerBandStyle, toneStyle("neutral"))).children([
+    h.header.pipe(css(pageColumnStyle, headerStyle)).children([
+      h.div.pipe(css(identityStyle)).children([
         headerThumbnail({ language, page, size: "md" }, h),
-        h.div(styledAttributes([], identityTextStyle), [
+        h.div.pipe(css(identityTextStyle)).children([
           AppText.view(
             {
               element: "h1",
@@ -364,16 +363,13 @@ const compactHeader = (
     tab,
   }: Readonly<{ language: SupportedLanguage; page: Page; tab: WikiArticleTab }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.div(styledAttributes([], compactHeaderStyle, toneStyle("neutral")), [
-    h.div(styledAttributes([], pageColumnStyle, compactInnerStyle), [
-      h.a(
-        styledAttributes(
-          [h.Href(wikiArticleUrl(language, page))],
-          compactIdentityStyle,
-          compactIdentityPaddingStyle,
-        ),
-        [
+): View.Content<typeof Message.Type> =>
+  h.div.pipe(css(compactHeaderStyle, toneStyle("neutral"))).children([
+    h.div.pipe(css(pageColumnStyle, compactInnerStyle)).children([
+      h.a
+        .attr("href", String(wikiArticleUrl(language, page)))
+        .pipe(css(compactIdentityStyle, compactIdentityPaddingStyle))
+        .children([
           Thumbnail.view(
             {
               maybeSrc: Option.map(mainPhoto(page), (photo) => photo.src(300)),
@@ -393,9 +389,8 @@ const compactHeader = (
             },
             h,
           ),
-        ],
-      ),
-      h.div(styledAttributes([], compactTabsStyle), [
+        ]),
+      h.div.pipe(css(compactTabsStyle)).children([
         tabs(
           {
             language,
@@ -417,69 +412,69 @@ export type ViewInputs = LanguageInputs &
     maybeToday: Option.Option<DateTime.Utc>
   }>
 
-export const view = WikiArticleComposition.makeView.withInputs<ViewInputs>(
-  // oxlint-disable-next-line custom-lint-rules/no-many-function-parameters -- Foldkit's view signature: Model, view inputs and builder.
-  (model, { language, tab, isSignedIn, maybeToday }, h): Html =>
-    AsyncData.matchData(model.pageAsyncData, {
-      onEmpty: () =>
-        LoadingState.page(
-          { label: translatorFor(language)._(msg`Loading article`), media: "square" },
-          h,
-        ),
-      onFailure: (error) =>
-        h.div(styledAttributes([], pageColumnStyle, statusStyle), [
-          error.cause === "NotFound"
-            ? EmptyState.view(
-                {
-                  icon: Icons.encyclopedia,
-                  title: translatorFor(language)._(
-                    msg`We couldn't find this article in the encyclopedia`,
+export const view = WikiArticleComposition.view((h, model) => {
+  const { language, tab, isSignedIn, maybeToday } = h.props
+
+  return matchLoaded(model.pageAsyncData, {
+    onEmpty: () =>
+      LoadingState.page(
+        { label: translatorFor(language)._(msg`Loading article`), media: "square" },
+        h,
+      ),
+    onFailure: (error) =>
+      h.div.pipe(css(pageColumnStyle, statusStyle)).children([
+        error.cause === "NotFound"
+          ? EmptyState.view(
+              {
+                icon: Icons.encyclopedia,
+                title: translatorFor(language)._(
+                  msg`We couldn't find this article in the encyclopedia`,
+                ),
+                maybeDescription: Option.some(
+                  translatorFor(language)._(
+                    msg`It may have been renamed. Try finding it through search.`,
                   ),
-                  maybeDescription: Option.some(
-                    translatorFor(language)._(
-                      msg`It may have been renamed. Try finding it through search.`,
-                    ),
-                  ),
-                  maybeAction: Option.some({
-                    label: translatorFor(language)._(msg`Search the encyclopedia`),
-                    href: searchUrl(language, { scope: wikiScope() }),
-                  }),
-                  size: "roomy",
-                },
-                h,
-              )
-            : EmptyState.view(
-                {
-                  icon: Icons.alertCircle,
-                  title: translatorFor(language)._(msg`Couldn't load the article right now`),
-                  maybeDescription: Option.some(
-                    translatorFor(language)._(msg`Try reloading the page in a moment.`),
-                  ),
-                  size: "roomy",
-                },
-                h,
-              ),
-        ]),
-      onData: (page) =>
-        h.article(styledAttributes([], articleStyle), [
-          header({ model, language, page, tab }, h),
-          compactHeader({ language, page, tab }, h),
-          h.div(styledAttributes([], pageColumnStyle), [
-            Match.value(tab).pipe(
-              Match.withReturnType<Html>(),
-              Match.when("About", () =>
-                About.view({ model, language, page, maybeToday, isSignedIn }, h),
-              ),
-              Match.when("Publications", () =>
-                Tabs.publications({ model, language, page, maybeToday }, h),
-              ),
-              Match.when("Photos", () => Tabs.photos({ model, language, page, maybeToday }, h)),
-              Match.when("Contributions", () =>
-                Tabs.contributions({ model, language, page, maybeToday }, h),
-              ),
-              Match.exhaustive,
+                ),
+                maybeAction: Option.some({
+                  label: translatorFor(language)._(msg`Search the encyclopedia`),
+                  href: searchUrl(language, { scope: wikiScope() }),
+                }),
+                size: "roomy",
+              },
+              h,
+            )
+          : EmptyState.view(
+              {
+                icon: Icons.alertCircle,
+                title: translatorFor(language)._(msg`Couldn't load the article right now`),
+                maybeDescription: Option.some(
+                  translatorFor(language)._(msg`Try reloading the page in a moment.`),
+                ),
+                size: "roomy",
+              },
+              h,
             ),
-          ]),
+      ]),
+    onData: (page) =>
+      h.article.pipe(css(articleStyle)).children([
+        header({ model, language, page, tab }, h),
+        compactHeader({ language, page, tab }, h),
+        h.div.pipe(css(pageColumnStyle)).children([
+          Match.value(tab).pipe(
+            Match.withReturnType<View.Content<typeof Message.Type>>(),
+            Match.when("About", () =>
+              About.view({ model, language, page, maybeToday, isSignedIn }, h),
+            ),
+            Match.when("Publications", () =>
+              Tabs.publications({ model, language, page, maybeToday }, h),
+            ),
+            Match.when("Photos", () => Tabs.photos({ model, language, page, maybeToday }, h)),
+            Match.when("Contributions", () =>
+              Tabs.contributions({ model, language, page, maybeToday }, h),
+            ),
+            Match.exhaustive,
+          ),
         ]),
-    }),
-)
+      ]),
+  })
+})

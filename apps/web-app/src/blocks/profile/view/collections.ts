@@ -1,8 +1,9 @@
 import type { PublicationKind } from "@gororobas/domain/common/enums"
 import type { MessageDescriptor } from "@lingui/core"
 import { msg, plural } from "@lingui/core/macro"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { type Translator, translatorFor } from "../../../lib/translations"
 import {
@@ -15,7 +16,6 @@ import { EmptyState } from "../../../ui/empty-state"
 import { FilterChips } from "../../../ui/filter-chips"
 import * as Icons from "../../../ui/icons"
 import { PhotoGallery } from "../../../ui/photo-gallery"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { PublicationCard } from "../../../ui/publication-card"
 import { SectionCard } from "../../../ui/section-card"
 import { WikiArticleCard } from "../../../ui/wiki-article-card"
@@ -51,17 +51,21 @@ const page = (
     title,
     icon,
     children,
-  }: Readonly<{ title: string; icon: (typeof Icons)["clipboard"]; children: ReadonlyArray<Html> }>,
+  }: Readonly<{
+    title: string
+    icon: (typeof Icons)["clipboard"]
+    children: ReadonlyArray<View.Content<typeof Message.Type>>
+  }>,
   h: ProfileViewBuilder,
-): Html =>
-  h.div(styledAttributes([], sectionsStyle), [
-    SectionCard.view({ title, icon, isBare: true, children }, h),
-  ])
+): View.Content<typeof Message.Type> =>
+  h.div
+    .pipe(css(sectionsStyle))
+    .children([SectionCard.view({ title, icon, isBare: true, children }, h)])
 
 export const publications = (
   { model, language, page: profile, maybeToday }: ProfileState,
   h: ProfileViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const name = profile.name
 
@@ -109,16 +113,17 @@ export const publications = (
                     h,
                   ),
                 onNonEmpty: (shown) =>
-                  h.div(
-                    styledAttributes([], listStyle),
-                    shown.map((publication) =>
-                      h.keyed("div")(
-                        publication.id,
-                        [],
-                        [PublicationCard.view({ language, publication, maybeToday }, h)],
+                  h.div
+                    .pipe(css(listStyle))
+                    .children(
+                      shown.map((publication) =>
+                        h.div
+                          .key(publication.id)
+                          .children([
+                            PublicationCard.view({ language, publication, maybeToday }, h),
+                          ]),
                       ),
                     ),
-                  ),
               }),
           },
           h,
@@ -132,7 +137,7 @@ export const publications = (
 export const photos = (
   { model, language, page: profile }: ProfileState,
   h: ProfileViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const name = profile.name
 
@@ -183,7 +188,7 @@ export const photos = (
 export const contributions = (
   { model, language, page: profile }: ProfileState,
   h: ProfileViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const name = profile.name
 
@@ -220,25 +225,20 @@ export const contributions = (
                     h,
                   ),
                 onNonEmpty: (shown) =>
-                  h.div(
-                    styledAttributes([], listStyle),
+                  h.div.pipe(css(listStyle)).children(
                     shown.map((contribution) =>
-                      h.keyed("div")(
-                        contribution.article.id,
-                        [],
-                        [
-                          WikiArticleRow.view(
-                            {
-                              article: contribution.article,
-                              language,
-                              maybeSubtitle: Option.some(
-                                contributionSummary({ ...contribution, i18n }),
-                              ),
-                            },
-                            h,
-                          ),
-                        ],
-                      ),
+                      h.div.key(contribution.article.id).children([
+                        WikiArticleRow.view(
+                          {
+                            article: contribution.article,
+                            language,
+                            maybeSubtitle: Option.some(
+                              contributionSummary({ ...contribution, i18n }),
+                            ),
+                          },
+                          h,
+                        ),
+                      ]),
                     ),
                   ),
               }),
@@ -254,7 +254,7 @@ export const contributions = (
 export const bookmarks = (
   { model, language, page: profile }: ProfileState,
   h: ProfileViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
   const name = profile.name
 
@@ -315,23 +315,18 @@ export const bookmarks = (
                         h,
                       ),
                     onNonEmpty: (nonEmpty) =>
-                      h.div(
-                        styledAttributes([], cardGridStyle),
+                      h.div.pipe(css(cardGridStyle)).children(
                         nonEmpty.map((bookmark) =>
-                          h.keyed("div")(
-                            bookmark.article.id,
-                            [],
-                            [
-                              WikiArticleCard.view(
-                                {
-                                  article: bookmark.article,
-                                  language,
-                                  maybeBookmarkState: Option.some(bookmark.state),
-                                },
-                                h,
-                              ),
-                            ],
-                          ),
+                          h.div.key(bookmark.article.id).children([
+                            WikiArticleCard.view(
+                              {
+                                article: bookmark.article,
+                                language,
+                                maybeBookmarkState: Option.some(bookmark.state),
+                              },
+                              h,
+                            ),
+                          ]),
                         ),
                       ),
                   }),

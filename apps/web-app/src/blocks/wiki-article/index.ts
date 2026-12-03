@@ -1,1 +1,1 @@
-export { WikiArticleBlock, layer } from "./block"
+export { WikiArticleDefinition, layer } from "./block"

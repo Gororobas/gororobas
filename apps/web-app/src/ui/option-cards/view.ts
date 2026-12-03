@@ -1,9 +1,10 @@
 import { Style, When } from "@pleat/core"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { css } from "@pleat/ui"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppText } from "../app-text"
 import type { IconConfig } from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { borderWidth, duration, radius, space, toneColors, tones } from "../theme"
 import { visuallyHiddenStyle } from "../visually-hidden"
@@ -43,7 +44,7 @@ export type OptionCard<Message> = Readonly<{
   value: string
   label: string
   description: string
-  icon: (config?: IconConfig) => Html
+  icon: (config?: IconConfig) => View.Content<Message>
   isSelected: boolean
   onSelect: Message
 }>
@@ -63,10 +64,9 @@ export const view = <Message>(
     options: ReadonlyArray<OptionCard<Message>>
     isDisabled?: boolean
   }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    styledAttributes([], optionsStyle),
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(css(optionsStyle)).children(
     options.map((option) =>
       AppText.view(
         {
@@ -77,19 +77,14 @@ export const view = <Message>(
             ...(isDisabled ? [disabledOptionStyle] : []),
           ],
           children: [
-            h.input(
-              styledAttributes(
-                [
-                  h.Type("radio"),
-                  h.Name(name),
-                  h.Value(option.value),
-                  h.Checked(option.isSelected),
-                  h.Disabled(isDisabled),
-                  h.OnChange(() => option.onSelect),
-                ],
-                visuallyHiddenStyle,
-              ),
-            ),
+            h.input
+              .attr("type", "radio")
+              .attr("name", String(name))
+              .value(option.value)
+              .attr("checked", option.isSelected ? "" : undefined)
+              .attr("disabled", isDisabled ? "" : undefined)
+              .on("change", option.onSelect)
+              .pipe(css(visuallyHiddenStyle)),
             option.icon({ size: "sm", tone: option.isSelected ? "primary" : "inherit" }),
             AppText.view(
               {

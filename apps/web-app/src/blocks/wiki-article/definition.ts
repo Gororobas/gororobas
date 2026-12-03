@@ -1,26 +1,22 @@
 import { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { WikiArticleLookup } from "@gororobas/domain/wiki/domain"
 import { Schema } from "effect"
-import { Block } from "foldkit"
+import { Html } from "effect/ui/html"
 
-import { GororobasApiClient } from "../../api-client"
-import { SessionAccess } from "../../session-access"
+import { WikiArticleTab } from "../../app/route"
 import { Message } from "./message"
 import { Model } from "./model"
-import type { ViewInputs } from "./view/view"
 
-export const WikiArticleKey = Symbol("WikiArticle")
-
-export const WikiArticleBlock = Block.make("WikiArticle", {
-  key: WikiArticleKey,
-  /** Content loads in the language the app is read in, which also sets the block's key. */
-  InitArgs: Schema.Tuple([WikiArticleLookup, SupportedLanguage]),
-  /** Follow-up requests, such as the article's posts, load in that same language. */
-  Context: Schema.Tuple([SupportedLanguage]),
-  view: { kind: "Element", Inputs: Block.makeInputContract<ViewInputs>() },
-  effects: { services: [GororobasApiClient, SessionAccess] },
-  Model,
-  Message,
+export const WikiArticleDefinition = Html.component({
+  name: "WikiArticle",
+  props: Schema.Struct({
+    lookup: WikiArticleLookup,
+    language: SupportedLanguage,
+    tab: WikiArticleTab,
+    isSignedIn: Schema.Boolean,
+    maybeToday: Schema.Option(Schema.DateTimeUtc),
+  }),
+  model: Model,
+  message: Message,
+  restore: false,
 })
-
-export const { makeFieldsStep, makeNoopStep, makeStep } = WikiArticleBlock

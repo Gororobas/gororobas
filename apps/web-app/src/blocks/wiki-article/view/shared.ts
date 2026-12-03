@@ -3,11 +3,12 @@ import type { WikiArticleQueriedPageData } from "@gororobas/domain/wiki/domain"
 import { msg } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
 import { DateTime, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
 
 import { type WikiArticleTab, wikiArticleUrl } from "../../../app/route"
 import type { ClientFailure } from "../../../lib/client-failure"
+import { matchLoaded } from "../../../lib/load-result"
 import { type Translator, translatorFor } from "../../../lib/translations"
 import { EmptyState } from "../../../ui/empty-state"
 import * as Icons from "../../../ui/icons"
@@ -17,6 +18,7 @@ import { pageColumnBleedStyle } from "../../../ui/styles/page-column"
 import { TabNavigation } from "../../../ui/tab-navigation"
 import { breakpoint, space } from "../../../ui/theme"
 import type { WikiArticleViewBuilder } from "../composition"
+import { Message } from "../message"
 import type { Model } from "../model"
 
 export type Page = WikiArticleQueriedPageData
@@ -43,7 +45,9 @@ export const listStyle = Style.make({
   rowGap: space[3],
 })
 
-const tabIcons: Readonly<Record<WikiArticleTab, (config?: IconConfig) => Html>> = {
+const tabIcons: Readonly<
+  Record<WikiArticleTab, (config?: IconConfig) => View.Content<typeof Message.Type>>
+> = {
   About: Icons.encyclopedia,
   Publications: Icons.clipboard,
   Photos: Icons.gallery,
@@ -66,7 +70,7 @@ export const tabs = (
     isCompact?: boolean
   }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const i18n = translatorFor(language)
 
   const entries: ReadonlyArray<readonly [WikiArticleTab, string]> = [
@@ -102,13 +106,13 @@ export const asyncView = <A>(
     i18n,
   }: Readonly<{
     i18n: Translator
-    asyncData: AsyncData.AsyncData<A, ClientFailure>
-    loading: LoadingStateConfig
-    onData: (data: A) => Html
+    asyncData: AsyncResult.AsyncResult<A, ClientFailure>
+    loading: LoadingStateConfig<typeof Message.Type>
+    onData: (data: A) => View.Content<typeof Message.Type>
   }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  AsyncData.matchData(asyncData, {
+): View.Content<typeof Message.Type> =>
+  matchLoaded(asyncData, {
     onEmpty: () => LoadingState.view(loading, h),
     onFailure: () =>
       EmptyState.view(

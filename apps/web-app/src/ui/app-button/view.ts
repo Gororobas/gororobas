@@ -1,11 +1,10 @@
-import { Button } from "@foldkit/ui"
 import { Style } from "@pleat/core"
-import { className as pleatClassName } from "@pleat/foldkit"
+import { css } from "@pleat/ui"
 import { Predicate } from "effect"
-import type { Attribute, ChildAttribute, Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { AppText } from "../app-text"
-import { styledAttributes } from "../pleat-attributes"
 import { toneStyle } from "../theme"
 import { appButtonStyle } from "./styles"
 
@@ -21,7 +20,7 @@ export type AppButtonMode = "bleed" | "default" | "outline" | "faded"
 export type AppButtonSize = "sm" | "md" | "lg"
 
 export interface AppButtonConfig<Message> {
-  readonly children: ReadonlyArray<Html | string>
+  readonly children: ReadonlyArray<View.Content<Message> | string>
   readonly className?: string
   readonly styles?: ReadonlyArray<Style.Style>
   readonly tone?: AppButtonTone
@@ -34,12 +33,15 @@ export interface AppButtonConfig<Message> {
   readonly type?: "button" | "submit" | "reset"
   readonly isAutofocus?: boolean
   readonly ariaLabel?: string
-  readonly ariaCurrent?: string
+  readonly ariaCurrent?: "true" | "false" | "page"
   readonly title?: string
-  readonly attributes?: ReadonlyArray<Attribute<Message> | ChildAttribute>
+  readonly attributes?: Readonly<Record<string, string | undefined>>
 }
 
-export const view = <Message>(config: AppButtonConfig<Message>, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: AppButtonConfig<Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const tone = config.tone ?? "inherit"
   const mode = config.mode ?? "default"
   const size = config.size ?? "md"
@@ -50,7 +52,8 @@ export const view = <Message>(config: AppButtonConfig<Message>, h: HtmlBuilder<M
     child !== undefined &&
     child !== null &&
     !Predicate.isString(child) &&
-    child.sel === "svg"
+    "tag" in child &&
+    child.tag === "svg"
 
   const children = config.children.map((value) =>
     Predicate.isString(value)
@@ -58,45 +61,39 @@ export const view = <Message>(config: AppButtonConfig<Message>, h: HtmlBuilder<M
       : value,
   )
 
-  const commonAttributes = [
-    ...styledAttributes(
-      [
-        ...(config.attributes ?? []),
-        ...(config.ariaLabel === undefined ? [] : [h.AriaLabel(config.ariaLabel)]),
-        ...(config.ariaCurrent === undefined ? [] : [h.AriaCurrent(config.ariaCurrent)]),
-        ...(config.title === undefined ? [] : [h.Title(config.title)]),
-      ],
-      appButtonStyle({
-        mode,
-        size,
-        isFullWidth: config.isFullWidth ?? false,
-        isIconOnly,
-      }),
-      ...(tone === "inherit" ? [] : [toneStyle(tone)]),
-      ...(config.styles ?? []),
-      pleatClassName(config.className ?? ""),
-    ),
-  ]
+  const styling = css(
+    appButtonStyle({ mode, size, isFullWidth: config.isFullWidth ?? false, isIconOnly }),
+    tone !== "inherit" && toneStyle(tone),
+    ...(config.styles ?? []),
+  )
 
-  if (config.href !== undefined) {
-    return h.a(
-      [
-        h.Href(config.href),
-        ...(config.isDisabled ? [h.AriaDisabled(true), h.DataAttribute("disabled", "")] : []),
-        ...commonAttributes,
-      ],
-      children,
-    )
+  const attributes = {
+    ...config.attributes,
+    "aria-label": config.ariaLabel,
+    "aria-current": config.ariaCurrent,
+    title: config.title,
   }
 
-  return Button.view(
-    {
-      ...(config.onClick === undefined ? {} : { onClick: config.onClick }),
-      isDisabled: config.isDisabled ?? false,
-      type: config.type ?? "button",
-      isAutofocus: config.isAutofocus ?? false,
-      toView: ({ button }) => h.button([...button, ...commonAttributes], children),
-    },
-    h,
+  if (config.href !== undefined) {
+    return h.a
+      .attrs(attributes)
+      .class(config.className)
+      .pipe(styling)
+      .attr("href", config.href)
+      .attr("aria-disabled", config.isDisabled ? "true" : undefined)
+      .attr("data-disabled", config.isDisabled ? "" : undefined)
+      .children(children)
+  }
+
+  const button = h.button
+    .attrs(attributes)
+    .class(config.className)
+    .pipe(styling)
+    .attr("type", config.type ?? "button")
+    .disabled(config.isDisabled ?? false)
+    .attr("autofocus", config.isAutofocus ? "" : undefined)
+
+  return (config.onClick === undefined ? button : button.on("click", config.onClick)).children(
+    children,
   )
 }

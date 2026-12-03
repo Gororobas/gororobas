@@ -1,12 +1,13 @@
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option, Stream } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { masonryColumns } from "../../lib/masonry"
 import { streamMediaQueryMatches } from "../../lib/media-query"
 import { AppText } from "../app-text"
 import type { MediaDimensions } from "../media-credit"
-import { styledAttributes } from "../pleat-attributes"
 import { twoLineClampStyle } from "../styles/line-clamp"
 import { radius, space, tones } from "../theme"
 
@@ -57,54 +58,51 @@ const UNKNOWN_DIMENSIONS: MediaDimensions = { width: 4, height: 3 }
 const dimensionsOf = (photo: GalleryPhoto): MediaDimensions =>
   Option.getOrElse(photo.maybeDimensions, () => UNKNOWN_DIMENSIONS)
 
-export type FigureConfig<Photo extends GalleryPhoto> = Readonly<{
+export type FigureConfig<Photo extends GalleryPhoto, Message = never> = Readonly<{
   photo: Photo
   /** The first photo of a gallery: wider corners, and loaded right away. */
   isFeatured?: boolean
   /** Drawn over the photo, such as a badge crediting who took it. */
-  overlay?: (photo: Photo) => ReadonlyArray<Html>
+  overlay?: (photo: Photo) => ReadonlyArray<View.Content<Message>>
 }>
 
 /** A photo in its own shape, with its caption below. */
 export const figure = <Message, Photo extends GalleryPhoto>(
-  { photo, isFeatured = false, overlay }: FigureConfig<Photo>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  { photo, isFeatured = false, overlay }: FigureConfig<Photo, Message>,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { width, height } = dimensionsOf(photo)
 
-  return h.keyed("figure")(photo.key, styledAttributes([], figureStyle), [
-    h.div(styledAttributes([], areaStyle), [
-      h.div(
-        styledAttributes(
-          [h.Style({ "aspect-ratio": `${width} / ${height}` })],
-          frameStyle,
-          ...(isFeatured ? [featuredFrameStyle] : []),
+  return h.figure
+    .key(photo.key)
+    .pipe(css(figureStyle))
+    .children([
+      h.div.pipe(css(areaStyle)).children([
+        h.div
+          .style({ aspectRatio: `${width} / ${height}` })
+          .pipe(css(frameStyle, ...(isFeatured ? [featuredFrameStyle] : [])))
+          .children([
+            h.img
+              .attr("src", String(photo.src(1280)))
+              .attr("alt", String(Option.getOrElse(photo.maybeCaption, () => "")))
+              .attr("width", String(String(width)))
+              .attr("height", String(String(height)))
+              .attr("loading", String(isFeatured ? "eager" : "lazy"))
+              .pipe(css(imageStyle)),
+          ]),
+        ...(overlay?.(photo) ?? []),
+      ]),
+      ...EffectArray.fromOption(
+        Option.map(photo.maybeCaption, (text) =>
+          h.figcaption
+            .attr("title", String(text))
+            .pipe(css(twoLineClampStyle))
+            .children([
+              AppText.view({ element: "span", appearance: "footnote", children: [text] }, h),
+            ]),
         ),
-        [
-          h.img(
-            styledAttributes(
-              [
-                h.Src(photo.src(1280)),
-                h.Alt(Option.getOrElse(photo.maybeCaption, () => "")),
-                h.Attribute("width", String(width)),
-                h.Attribute("height", String(height)),
-                h.Attribute("loading", isFeatured ? "eager" : "lazy"),
-              ],
-              imageStyle,
-            ),
-          ),
-        ],
       ),
-      ...(overlay?.(photo) ?? []),
-    ]),
-    ...EffectArray.fromOption(
-      Option.map(photo.maybeCaption, (text) =>
-        h.figcaption(styledAttributes([h.Title(text)], twoLineClampStyle), [
-          AppText.view({ element: "span", appearance: "footnote", children: [text] }, h),
-        ]),
-      ),
-    ),
-  ])
+    ])
 }
 
 /** Columns balanced by the photos' heights, so none runs much longer than the others. */
@@ -116,12 +114,11 @@ export const masonry = <Message, Photo extends GalleryPhoto>(
   }: Readonly<{
     photos: ReadonlyArray<Photo>
     columnCount: number
-    overlay?: (photo: Photo) => ReadonlyArray<Html>
+    overlay?: (photo: Photo) => ReadonlyArray<View.Content<Message>>
   }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    styledAttributes([], masonryStyle),
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(css(masonryStyle)).children(
     masonryColumns(photos, {
       columnCount,
       heightRatio: (photo) => {
@@ -129,10 +126,13 @@ export const masonry = <Message, Photo extends GalleryPhoto>(
         return height / width
       },
     }).map((column) =>
-      h.div(
-        styledAttributes([], masonryColumnStyle),
-        column.map((photo) => figure({ photo, ...(overlay === undefined ? {} : { overlay }) }, h)),
-      ),
+      h.div
+        .pipe(css(masonryColumnStyle))
+        .children(
+          column.map((photo) =>
+            figure({ photo, ...(overlay === undefined ? {} : { overlay }) }, h),
+          ),
+        ),
     ),
   )
 

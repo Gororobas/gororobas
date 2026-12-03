@@ -1,9 +1,10 @@
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { Chip } from "../chip"
-import { styledAttributes } from "../pleat-attributes"
 import { cardBleedStyle } from "../section-card"
 import { overflowFadeStyle } from "../styles/overflow-fade"
 import { space } from "../theme"
@@ -28,11 +29,13 @@ export type FilterChipsConfig<Value, Message> = Readonly<{
 /** Chips that narrow a list in place: "All" first, then one per value. */
 export const view = <Value, Message>(
   config: FilterChipsConfig<Value, Message>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(
-    styledAttributes([h.Role("group"), h.AriaLabel(config.label)], chipRowStyle, cardBleedStyle),
-    [
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div
+    .attr("role", "group")
+    .attr("aria-label", String(config.label))
+    .pipe(css(chipRowStyle, cardBleedStyle))
+    .children([
       Chip.view(
         {
           label: config.allLabel,
@@ -53,5 +56,4 @@ export const view = <Value, Message>(
           h,
         ),
       ),
-    ],
-  )
+    ])

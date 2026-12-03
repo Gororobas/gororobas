@@ -1,27 +1,39 @@
-import { type KeyBinding, streamFromKeyBindings } from "foldkit/dom"
+import { Effect, Stream } from "effect"
+import { Router, Subscription } from "effect/ui"
+import { HtmlSubscription } from "effect/ui/html"
 
-import { ApplicationBlock } from "./definition"
+import { SessionAccess } from "../session-access"
+import { Application } from "./definition"
 import { Message } from "./message"
 
-/** ⌘K or ⌘L (Ctrl elsewhere), as in browsers and other apps, even while typing in a field. */
-const searchShortcuts = ["Mod+K", "Mod+L"].map(
-  (keys): KeyBinding<ReturnType<typeof Message.PressedSearchShortcut>> => ({
-    keys,
-    whileTyping: "Allow",
-    mapEvent: () => Message.PressedSearchShortcut(),
-  }),
-)
-
-export const subscriptions = ApplicationBlock.makeSubscriptions((entry) => ({
-  searchShortcut: entry(
-    "WatchSearchShortcut",
-    {},
-    {
-      messages: [Message.PressedSearchShortcut],
-      modelToDependencies: () => ({}),
-      handler: function* () {
-        return () => streamFromKeyBindings({ bindings: searchShortcuts })
-      },
-    },
+export const subscriptions = Application.subscriptions(() => [
+  Subscription.make(
+    "Location",
+    Stream.unwrap(
+      Effect.map(Router.Router, (router) =>
+        router.changes.pipe(
+          // A sign-in proof can only be read from the browser by the authentication command.
+          Stream.map(({ url, action }) =>
+            Message.ChangedUrl({ url, followedLink: action === "push" }),
+          ),
+        ),
+      ),
+    ),
   ),
-}))
+  Subscription.make(
+    "Session",
+    Stream.unwrap(
+      Effect.map(SessionAccess, (access) =>
+        access.changes.pipe(Stream.map((state) => Message.ChangedSession({ state }))),
+      ),
+    ),
+  ),
+  HtmlSubscription.shortcuts(
+    ["k", "l"].map((key) => ({
+      key,
+      mod: true,
+      whileTyping: true,
+      message: Message.PressedSearchShortcut(),
+    })),
+  ),
+])

@@ -1,131 +1,177 @@
 import { Option, Result } from "effect"
-import { AsyncData } from "foldkit"
-import { modifyFields } from "foldkit/struct"
+import { AsyncResult } from "effect/reactivity"
+import { UiStruct } from "effect/ui"
 
 import { ChoosePhoto, SaveProfile } from "./command"
 import { ProfileAboutEditorComposition } from "./composition"
 import { changesOf, formFromProfile, handleCheckFor, normalizeHandle } from "./form"
-import { type Form, HandleCheck, type Model, Profile, SaveStatus } from "./model"
+import { type Form, HandleCheck, type Model, SaveStatus } from "./model"
 
 /** Any edit makes the last save's outcome stale. */
 const editForm = (model: Model, edit: (form: Form) => Form) =>
-  modifyFields(model, {
+  UiStruct.evolve(model, {
     form: edit,
     save: (save) => (SaveStatus.guards.Saving(save) ? save : SaveStatus.Idle()),
   })
 
-export const update = ProfileAboutEditorComposition.makeUpdate({
-  SucceededLoadProfile: (model, { profile }) => ({
-    model: modifyFields(model, {
-      profile: () => Profile.Success({ data: profile }),
-      form: () => formFromProfile(profile),
-      handleCheck: () => HandleCheck.Unchanged(),
-    }),
-  }),
-  FailedLoadProfile: (model, { error }) => ({
-    model: modifyFields(model, { profile: () => Profile.Failure({ error }) }),
-  }),
+export const update = ProfileAboutEditorComposition.update({
+  SucceededLoadProfile: ($, message) => {
+    const model = $.model
+    const { profile } = message
 
-  UpdatedName: (model, { value }) => ({
-    model: editForm(model, (form) => ({ ...form, name: value })),
-  }),
-  UpdatedBio: (model, { value }) => ({
-    model: editForm(model, (form) => ({ ...form, bio: value })),
-  }),
-  UpdatedHandle: (model, { value }) => {
-    const handle = normalizeHandle(value)
+    return $.set(
+      UiStruct.evolve(model, {
+        profile: () => AsyncResult.success(profile),
+        form: () => formFromProfile(profile),
+        handleCheck: () => HandleCheck.Unchanged(),
+      }),
+    )
+  },
+  FailedLoadProfile: ($, message) => {
+    const model = $.model
+    const { error } = message
+    return $.set(UiStruct.evolve(model, { profile: () => AsyncResult.fail(error) }))
+  },
 
-    return {
-      model: modifyFields(
-        editForm(model, (form) => ({ ...form, handle })),
-        {
-          handleCheck: (current) =>
-            Option.match(AsyncData.getData(model.profile), {
-              onNone: () => current,
-              onSome: (profile) => handleCheckFor(profile, handle),
-            }),
-        },
-      ),
-    }
+  UpdatedName: ($, message) => {
+    const model = $.model
+    const { value } = message
+    return $.set(editForm(model, (form) => ({ ...form, name: value })))
+  },
+  UpdatedBio: ($, message) => {
+    const model = $.model
+    const { value } = message
+    return $.set(editForm(model, (form) => ({ ...form, bio: value })))
+  },
+  UpdatedHandle: ($, message) => {
+    const model = $.model
+    const { value } = message
+
+    const next = (() => {
+      const handle = normalizeHandle(value)
+
+      return {
+        model: UiStruct.evolve(
+          editForm(model, (form) => ({ ...form, handle })),
+          {
+            handleCheck: (current) =>
+              Option.match(AsyncResult.value(model.profile), {
+                onNone: () => current,
+                onSome: (profile) => handleCheckFor(profile, handle),
+              }),
+          },
+        ),
+      }
+    })()
+
+    return $.set(next.model)
   },
   // Answers for a handle that's no longer typed are stale.
-  SucceededCheckHandle: (model, { handle, isAvailable }) =>
-    handle === model.form.handle && HandleCheck.guards.Checking(model.handleCheck)
-      ? {
-          model: modifyFields(model, {
-            handleCheck: () => (isAvailable ? HandleCheck.Available() : HandleCheck.Taken()),
-          }),
-        }
-      : { model },
-  FailedCheckHandle: (model, { handle }) =>
-    handle === model.form.handle && HandleCheck.guards.Checking(model.handleCheck)
-      ? { model: modifyFields(model, { handleCheck: () => HandleCheck.Unknown() }) }
-      : { model },
+  SucceededCheckHandle: ($, message) => {
+    const model = $.model
+    const { handle, isAvailable } = message
 
-  ClickedChoosePhoto: (model) =>
-    model.photoUpload === "Uploading"
-      ? { model }
-      : {
-          model: modifyFields(model, { photoUpload: () => "Uploading" }),
-          commands: [ChoosePhoto()],
-        },
-  CancelledChoosePhoto: (model) => ({
-    model: modifyFields(model, { photoUpload: () => "Idle" }),
-  }),
-  SucceededUploadPhoto: (model, { id }) => ({
-    model: modifyFields(
-      editForm(model, (form) => ({ ...form, maybePhotoId: Option.some(id) })),
-      { photoUpload: () => "Idle" },
-    ),
-  }),
-  FailedUploadPhoto: (model) => ({
-    model: modifyFields(model, { photoUpload: () => "Failed" }),
-  }),
-  ClickedRemovePhoto: (model) => ({
-    model: editForm(model, (form) => ({ ...form, maybePhotoId: Option.none() })),
-  }),
+    const next =
+      handle === model.form.handle && HandleCheck.guards.Checking(model.handleCheck)
+        ? {
+            model: UiStruct.evolve(model, {
+              handleCheck: () => (isAvailable ? HandleCheck.Available() : HandleCheck.Taken()),
+            }),
+          }
+        : { model }
 
-  SubmittedForm: (model) => {
+    return $.set(next.model)
+  },
+  FailedCheckHandle: ($, message) => {
+    const model = $.model
+    const { handle } = message
+    const next =
+      handle === model.form.handle && HandleCheck.guards.Checking(model.handleCheck)
+        ? { model: UiStruct.evolve(model, { handleCheck: () => HandleCheck.Unknown() }) }
+        : { model }
+    return $.set(next.model)
+  },
+
+  ClickedChoosePhoto: ($) =>
+    $.model.photoUpload === "Uploading"
+      ? $.model
+      : $.evolve({ photoUpload: "Uploading" }).run(ChoosePhoto.make()),
+  CancelledChoosePhoto: ($) => {
+    const model = $.model
+    return $.set(UiStruct.evolve(model, { photoUpload: () => "Idle" }))
+  },
+  SucceededUploadPhoto: ($, message) => {
+    const model = $.model
+    const { id } = message
+
+    return $.set(
+      UiStruct.evolve(
+        editForm(model, (form) => ({ ...form, maybePhotoId: Option.some(id) })),
+        { photoUpload: () => "Idle" },
+      ),
+    )
+  },
+  FailedUploadPhoto: ($) => {
+    const model = $.model
+    return $.set(UiStruct.evolve(model, { photoUpload: () => "Failed" }))
+  },
+  ClickedRemovePhoto: ($) => {
+    const model = $.model
+    return $.set(editForm(model, (form) => ({ ...form, maybePhotoId: Option.none() })))
+  },
+
+  SubmittedForm: ($) => {
+    const model = $.model
     if (SaveStatus.guards.Saving(model.save) || HandleCheck.guards.Taken(model.handleCheck)) {
-      return { model }
+      return model
     }
 
-    return Option.match(AsyncData.getData(model.profile), {
-      onNone: () => ({ model }),
+    return Option.match(AsyncResult.value(model.profile), {
+      onNone: () => model,
       onSome: (profile) =>
         Result.match(changesOf(profile, model.form), {
-          onFailure: (error) => ({
-            model: modifyFields(model, { save: () => SaveStatus.Failed({ error }) }),
-          }),
-          onSuccess: (update) => ({
-            model: modifyFields(model, { save: () => SaveStatus.Saving() }),
-            commands: [SaveProfile({ update })],
-          }),
+          onFailure: (error) => $.evolve({ save: SaveStatus.Failed({ error }) }),
+          onSuccess: (update) =>
+            $.evolve({ save: SaveStatus.Saving() }).run(SaveProfile.make({ update })),
         }),
     })
   },
-  ClickedDiscardChanges: (model) =>
-    Option.match(AsyncData.getData(model.profile), {
+  ClickedDiscardChanges: ($) => {
+    const model = $.model
+
+    const next = Option.match(AsyncResult.value(model.profile), {
       onNone: () => ({ model }),
       onSome: (profile) => ({
-        model: modifyFields(model, {
+        model: UiStruct.evolve(model, {
           form: () => formFromProfile(profile),
           handleCheck: () => HandleCheck.Unchanged(),
           photoUpload: () => "Idle",
           save: () => SaveStatus.Idle(),
         }),
       }),
-    }),
-  SucceededSaveProfile: (model) => ({
-    model: modifyFields(model, {
-      save: () => SaveStatus.Saved(),
-      reloadCount: (count) => count + 1,
-    }),
-  }),
-  FailedSaveProfile: (model, { error }) => ({
-    model: modifyFields(model, {
-      save: () => SaveStatus.Failed({ error }),
-      handleCheck: (current) => (error === "HandleTaken" ? HandleCheck.Taken() : current),
-    }),
-  }),
+    })
+
+    return $.set(next.model)
+  },
+  SucceededSaveProfile: ($) => {
+    const model = $.model
+
+    return $.set(
+      UiStruct.evolve(model, {
+        save: () => SaveStatus.Saved(),
+        reloadCount: (count) => count + 1,
+      }),
+    )
+  },
+  FailedSaveProfile: ($, message) => {
+    const model = $.model
+    const { error } = message
+
+    return $.set(
+      UiStruct.evolve(model, {
+        save: () => SaveStatus.Failed({ error }),
+        handleCheck: (current) => (error === "HandleTaken" ? HandleCheck.Taken() : current),
+      }),
+    )
+  },
 })

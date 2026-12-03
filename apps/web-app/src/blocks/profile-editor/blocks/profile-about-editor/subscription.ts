@@ -1,26 +1,25 @@
 import { Handle } from "@gororobas/domain/common/primitives"
 import { Duration, Effect, Option, Schema, Stream } from "effect"
+import { Subscription } from "effect/ui"
 
 import { GororobasApiClient } from "../../../../api-client"
-import { ProfileAboutEditorBlock } from "./definition"
+import { ProfileAboutEditorDefinition } from "./definition"
 import { Message } from "./message"
 import { HandleCheck } from "./model"
 
 /** Lets typing settle before asking whether a handle is free. Each new handle interrupts the last. */
 const TYPING_SETTLE_TIME = Duration.millis(350)
 
-export const subscriptions = ProfileAboutEditorBlock.makeSubscriptions((entry) => ({
-  profile: entry(
-    "LoadMyProfile",
-    { reloadCount: Schema.Int },
-    {
-      messages: [Message.SucceededLoadProfile, Message.FailedLoadProfile],
-      modelToDependencies: (model) => ({ reloadCount: model.reloadCount }),
-      handler: function* () {
-        const api = yield* GororobasApiClient
+export const subscriptions = ProfileAboutEditorDefinition.subscriptions(({ model }) => [
+  (() => {
+    const dependencies = { reloadCount: model.reloadCount }
 
-        return () =>
-          Stream.fromEffect(
+    return Subscription.make("LoadMyProfile", [dependencies.reloadCount], () =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          const api = yield* GororobasApiClient
+
+          return Stream.fromEffect(
             api.people.getMyProfile().pipe(
               Effect.filterOrFail(
                 (profile) => !(profile === null),
@@ -32,38 +31,42 @@ export const subscriptions = ProfileAboutEditorBlock.makeSubscriptions((entry) =
               }),
             ),
           )
-      },
-    },
-  ),
-  handle: entry(
-    "CheckHandleAvailability",
-    { maybeHandle: Schema.Option(Handle) },
-    {
-      messages: [Message.SucceededCheckHandle, Message.FailedCheckHandle],
-      modelToDependencies: (model) => ({
-        maybeHandle: HandleCheck.guards.Checking(model.handleCheck)
-          ? Schema.decodeOption(Handle)(model.form.handle)
-          : Option.none(),
-      }),
-      handler: function* () {
-        const api = yield* GororobasApiClient
+        }),
+      ),
+    )
+  })(),
+  (() => {
+    const dependencies = {
+      maybeHandle: HandleCheck.guards.Checking(model.handleCheck)
+        ? Schema.decodeOption(Handle)(model.form.handle)
+        : Option.none(),
+    }
 
-        return ({ maybeHandle }) =>
-          Option.match(maybeHandle, {
-            onNone: () => Stream.empty,
-            onSome: (handle) =>
-              Stream.fromEffect(
-                Effect.sleep(TYPING_SETTLE_TIME).pipe(
-                  Effect.andThen(api.people.getHandleAvailability({ query: { handle } })),
-                  Effect.match({
-                    onFailure: () => Message.FailedCheckHandle({ handle }),
-                    onSuccess: ({ isAvailable }) =>
-                      Message.SucceededCheckHandle({ handle, isAvailable }),
-                  }),
+    return Subscription.make(
+      "CheckHandleAvailability",
+      [Option.getOrNull(dependencies.maybeHandle)],
+      () =>
+        Stream.unwrap(
+          Effect.gen(function* () {
+            const api = yield* GororobasApiClient
+            const { maybeHandle } = dependencies
+
+            return Option.match(maybeHandle, {
+              onNone: () => Stream.empty,
+              onSome: (handle) =>
+                Stream.fromEffect(
+                  Effect.sleep(TYPING_SETTLE_TIME).pipe(
+                    Effect.andThen(api.people.getHandleAvailability({ query: { handle } })),
+                    Effect.match({
+                      onFailure: () => Message.FailedCheckHandle({ handle }),
+                      onSuccess: ({ isAvailable }) =>
+                        Message.SucceededCheckHandle({ handle, isAvailable }),
+                    }),
+                  ),
                 ),
-              ),
-          })
-      },
-    },
-  ),
-}))
+            })
+          }),
+        ),
+    )
+  })(),
+])

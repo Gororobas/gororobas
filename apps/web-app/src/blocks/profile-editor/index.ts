@@ -1,1 +1,1 @@
-export { ProfileEditorBlock, layer } from "./block"
+export { ProfileEditorDefinition, layer } from "./block"

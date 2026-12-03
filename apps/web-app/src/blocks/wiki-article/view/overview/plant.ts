@@ -7,10 +7,11 @@ import type {
 import type { MessageDescriptor } from "@lingui/core"
 import { msg, plural, select } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Function, Match, Number as EffectNumber, Option } from "effect"
 import * as Length from "effect-units/Length"
 import * as Temperature from "effect-units/Temperature"
-import type { Html } from "foldkit/html"
+import { View } from "effect/ui"
 
 import { intlTags } from "../../../../lib/language"
 import { type Translator, translateLabels } from "../../../../lib/translations"
@@ -25,9 +26,9 @@ import {
   stratumLabels,
 } from "../../../../lib/vocabulary"
 import { nameParts } from "../../../../lib/wiki-article-names"
-import { styledAttributes } from "../../../../ui/pleat-attributes"
 import { fontSize, fontWeight, radius, space, tones } from "../../../../ui/theme"
 import type { WikiArticleViewBuilder } from "../../composition"
+import { Message } from "../../message"
 import { chipFact, fact, rangeText, textFact, untranslatedNote } from "./facts"
 
 type PlantPage = typeof WikiPlantArticle.QueriedPageData.Type
@@ -237,20 +238,18 @@ const formatLength = (length: Length.Length, language: SupportedLanguage): strin
 const temperatureScale = (
   { minimum, maximum, i18n }: Range<number> & Readonly<{ i18n: Translator }>,
   h: WikiArticleViewBuilder,
-): Html =>
-  h.div(
-    styledAttributes(
-      [h.Role("img"), h.AriaLabel(i18n._(msg`Between ${minimum}ºC and ${maximum}ºC`))],
-      scaleStyle,
-    ),
-    [
+): View.Content<typeof Message.Type> =>
+  h.div
+    .attr("role", "img")
+    .attr("aria-label", String(i18n._(msg`Between ${minimum}ºC and ${maximum}ºC`)))
+    .pipe(css(scaleStyle))
+    .children([
       ...EffectArray.makeBy(TEMPERATURE_SEGMENTS, (index) => {
         const start = index * TEMPERATURE_STEP
         const isInRange = start + TEMPERATURE_STEP > minimum && start < maximum
 
-        return h.span(
-          styledAttributes(
-            [],
+        return h.span.pipe(
+          css(
             segmentStyle,
             Style.make({
               backgroundColor: isInRange
@@ -261,24 +260,23 @@ const temperatureScale = (
         )
       }),
       ...[minimum, maximum].map((value) =>
-        h.span(
-          styledAttributes(
-            [],
-            scaleLabelStyle,
-            Style.make({
-              gridColumn: String(
-                Math.min(
-                  TEMPERATURE_SEGMENTS,
-                  Math.max(1, Math.floor(value / TEMPERATURE_STEP) + 1),
+        h.span
+          .pipe(
+            css(
+              scaleLabelStyle,
+              Style.make({
+                gridColumn: String(
+                  Math.min(
+                    TEMPERATURE_SEGMENTS,
+                    Math.max(1, Math.floor(value / TEMPERATURE_STEP) + 1),
+                  ),
                 ),
-              ),
-            }),
-          ),
-          [`${value}ºC`],
-        ),
+              }),
+            ),
+          )
+          .children([`${value}ºC`]),
       ),
-    ],
-  )
+    ])
 
 /** What a grower needs at a glance, in the order people ask about it. */
 export const facts = (
@@ -294,7 +292,7 @@ export const facts = (
     i18n: Translator
   }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   const note = <A>(trait: Trait<A>) =>
     Option.map(trait.maybeNote, (descriptor) => i18n._(descriptor))
   const range = (minimum: string, maximum: string) => rangeText({ minimum, maximum, i18n })

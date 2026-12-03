@@ -2,7 +2,7 @@ import { Style } from "@pleat/core"
 
 import { borderWidth, layer, radius, space, toneColors } from "../theme"
 
-/** A floating panel anchored to the control that opened it, such as `@foldkit/ui`'s Popover panel. */
+/** A floating panel anchored to the control that opened it, such as the headless Popover's panel. */
 export const popoverPanelStyle = Style.make({
   zIndex: layer.overlay,
   display: "grid",
@@ -21,3 +21,5 @@ export const popoverBackdropStyle = Style.make({
   inset: 0,
   zIndex: layer.raised,
 })
+
+export const popoverPositionerStyle = Style.make({ zIndex: layer.overlay })

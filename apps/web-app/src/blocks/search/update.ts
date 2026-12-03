@@ -1,27 +1,25 @@
-import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import { Array as EffectArray, Option, Schema } from "effect"
-import { AsyncData } from "foldkit"
-import { modifyFields } from "foldkit/struct"
+import { AsyncResult } from "effect/reactivity"
+import { UiStruct } from "effect/ui"
 
 import { AnsweredSearch, type SearchQuery, type SearchType } from "../../app/search-query"
 import { scopeType } from "../../app/search-query"
 import type { ClientFailure } from "../../lib/client-failure"
 import { addRecentSearch } from "../../lib/recent-searches"
 import { NavigateSearch, SaveRecentSearches } from "./command"
-import { FiltersDrawerBinding, SearchComposition } from "./composition"
-import { makeFieldsStep } from "./definition"
+import { SearchComposition } from "./composition"
 import { isResultTypeShown } from "./filters"
-import { type Model, ProfileResults, PublicationResults, WikiResults } from "./model"
+import { type Model } from "./model"
 
 const isSameSearch = Schema.toEquivalence(AnsweredSearch)
 
 /** Keeps showing earlier results while the new ones load. */
 const pending = <A>(
-  asyncData: AsyncData.AsyncData<A, ClientFailure>,
-): AsyncData.AsyncData<A, ClientFailure> =>
-  Option.match(AsyncData.getData(asyncData), {
-    onNone: () => AsyncData.Loading(),
-    onSome: (data) => AsyncData.Refreshing({ data }),
+  asyncData: AsyncResult.AsyncResult<A, ClientFailure>,
+): AsyncResult.AsyncResult<A, ClientFailure> =>
+  Option.match(AsyncResult.value(asyncData), {
+    onNone: () => AsyncResult.initial(true),
+    onSome: (data) => AsyncResult.success(data, { waiting: true }),
   })
 
 const pendingIfShown = <A>({
@@ -31,9 +29,9 @@ const pendingIfShown = <A>({
 }: Readonly<{
   query: SearchQuery
   type: SearchType
-  asyncData: AsyncData.AsyncData<A, ClientFailure>
-}>): AsyncData.AsyncData<A, ClientFailure> =>
-  isResultTypeShown(query, type) ? pending(asyncData) : AsyncData.Idle()
+  asyncData: AsyncResult.AsyncResult<A, ClientFailure>
+}>): AsyncResult.AsyncResult<A, ClientFailure> =>
+  isResultTypeShown(query, type) ? pending(asyncData) : AsyncResult.initial()
 
 const remember = (model: Model, query: SearchQuery): Model["recentSearches"] =>
   Option.match(query.text, {
@@ -48,78 +46,118 @@ const rememberStep = (model: Model, query: SearchQuery) => {
   return recentSearches === model.recentSearches
     ? { model }
     : {
-        model: modifyFields(model, { recentSearches: () => recentSearches }),
-        commands: [SaveRecentSearches({ recentSearches })],
+        model: UiStruct.evolve(model, { recentSearches: () => recentSearches }),
+        commands: [SaveRecentSearches.make({ recentSearches })],
       }
 }
 
-export const inMessageUpdate = SearchComposition.makeInMessageUpdate({
-  InformedOfQueryChange: (model, { search }) =>
-    Option.exists(model.maybeAnsweredSearch, (answered) => isSameSearch(answered, search))
-      ? { model }
-      : {
-          model: modifyFields(model, {
-            maybeAnsweredSearch: () => Option.some(search),
-            wikiAsyncData: (asyncData) =>
-              pendingIfShown({ query: search.query, type: "wiki", asyncData }),
-            publicationsAsyncData: (asyncData) =>
-              pendingIfShown({ query: search.query, type: "publications", asyncData }),
-            profilesAsyncData: (asyncData) =>
-              pendingIfShown({ query: search.query, type: "people", asyncData }),
-          }),
-        },
-  InformedOfOpenedResult: (model, { query }) => rememberStep(model, query),
+export const update = SearchComposition.update({
+  InformedOfQueryChange: ($, { search }) =>
+    Option.exists($.model.maybeAnsweredSearch, (answered) => isSameSearch(answered, search))
+      ? $.model
+      : $.evolve({
+          maybeAnsweredSearch: Option.some(search),
+          wikiAsyncData: (asyncData) =>
+            pendingIfShown({ query: search.query, type: "wiki", asyncData }),
+          publicationsAsyncData: (asyncData) =>
+            pendingIfShown({ query: search.query, type: "publications", asyncData }),
+          profilesAsyncData: (asyncData) =>
+            pendingIfShown({ query: search.query, type: "people", asyncData }),
+        }),
+  ChangedOpenFilter: ($, { id }) => $.evolve({ openFilter: id }),
+  SubmittedSearch: ($, message) => {
+    const model = $.model
+    const { query } = message
+    const { language } = $.props
+
+    const next = (() => {
+      const remembered = rememberStep(model, query)
+
+      return {
+        model: remembered.model,
+        commands: [
+          ...(remembered.commands ?? []),
+          NavigateSearch.make({ language, query, navigation: "Replace" }),
+        ],
+      }
+    })()
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  ClickedRemoveRecentSearch: ($, message) => {
+    const model = $.model
+    const { index } = message
+
+    const next = (() => {
+      const recentSearches = EffectArray.remove(model.recentSearches, index)
+      return {
+        model: UiStruct.evolve(model, { recentSearches: () => recentSearches }),
+        commands: [SaveRecentSearches.make({ recentSearches })],
+      }
+    })()
+
+    return $.set(next.model).run(...("commands" in next ? (next.commands ?? []) : []))
+  },
+  SucceededLoadRecentSearches: ($, message) => {
+    const { recentSearches } = message
+    return $.evolve({
+      recentSearches: () => recentSearches,
+    })
+  },
+  CompletedSaveRecentSearches: ($) => {
+    return $.evolve({})
+  },
+  ChangedSearchQuery: ($, message) => {
+    const model = $.model
+    const { query, navigation } = message
+    const { language } = $.props
+    return $.set(model).run(NavigateSearch.make({ language, query, navigation }))
+  },
+  CompletedNavigateSearch: ($) => {
+    return $.evolve({})
+  },
+  ClickedOpenFilters: ($) => $.evolve({ isFiltersDrawerOpen: true }),
+  ClickedCloseFilters: ($) => $.evolve({ isFiltersDrawerOpen: false }),
+  SucceededSearchWiki: ($, message) => {
+    const { articles } = message
+    return $.evolve({
+      wikiAsyncData: () => AsyncResult.success(articles),
+    })
+  },
+  FailedSearchWiki: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      wikiAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  SucceededSearchPublications: ($, message) => {
+    const { publications } = message
+    return $.evolve({
+      publicationsAsyncData: () => AsyncResult.success(publications),
+    })
+  },
+  FailedSearchPublications: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      publicationsAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  SucceededSearchProfiles: ($, message) => {
+    const { profiles } = message
+    return $.evolve({
+      profilesAsyncData: () => AsyncResult.success(profiles),
+    })
+  },
+  FailedSearchProfiles: ($, message) => {
+    const { error } = message
+    return $.evolve({
+      profilesAsyncData: () => AsyncResult.fail(error),
+    })
+  },
+  UpdatedViewerBookmarks: ($, message) => {
+    const { bookmarks } = message
+    return $.evolve({
+      viewerBookmarks: () => bookmarks,
+    })
+  },
 })
-
-export const update = SearchComposition.makeUpdate.withContext((language: SupportedLanguage) => ({
-  SubmittedSearch: (model, { query }) => {
-    const remembered = rememberStep(model, query)
-
-    return {
-      model: remembered.model,
-      commands: [
-        ...(remembered.commands ?? []),
-        NavigateSearch({ language, query, navigation: "Replace" }),
-      ],
-    }
-  },
-  ClickedRemoveRecentSearch: (model, { index }) => {
-    const recentSearches = EffectArray.remove(model.recentSearches, index)
-    return {
-      model: modifyFields(model, { recentSearches: () => recentSearches }),
-      commands: [SaveRecentSearches({ recentSearches })],
-    }
-  },
-  SucceededLoadRecentSearches: makeFieldsStep.fromMessage(({ recentSearches }) => ({
-    recentSearches: () => recentSearches,
-  })),
-  CompletedSaveRecentSearches: makeFieldsStep(() => ({})),
-  ChangedSearchQuery: (model, { query, navigation }) => ({
-    model,
-    commands: [NavigateSearch({ language, query, navigation })],
-  }),
-  CompletedNavigateSearch: makeFieldsStep(() => ({})),
-  ClickedOpenFilters: FiltersDrawerBinding.requestOpen(),
-  ClickedCloseFilters: FiltersDrawerBinding.requestClose(),
-  SucceededSearchWiki: makeFieldsStep.fromMessage(({ articles }) => ({
-    wikiAsyncData: () => WikiResults.Success({ data: articles }),
-  })),
-  FailedSearchWiki: makeFieldsStep.fromMessage(({ error }) => ({
-    wikiAsyncData: () => WikiResults.Failure({ error }),
-  })),
-  SucceededSearchPublications: makeFieldsStep.fromMessage(({ publications }) => ({
-    publicationsAsyncData: () => PublicationResults.Success({ data: publications }),
-  })),
-  FailedSearchPublications: makeFieldsStep.fromMessage(({ error }) => ({
-    publicationsAsyncData: () => PublicationResults.Failure({ error }),
-  })),
-  SucceededSearchProfiles: makeFieldsStep.fromMessage(({ profiles }) => ({
-    profilesAsyncData: () => ProfileResults.Success({ data: profiles }),
-  })),
-  FailedSearchProfiles: makeFieldsStep.fromMessage(({ error }) => ({
-    profilesAsyncData: () => ProfileResults.Failure({ error }),
-  })),
-  UpdatedViewerBookmarks: makeFieldsStep.fromMessage(({ bookmarks }) => ({
-    viewerBookmarks: () => bookmarks,
-  })),
-}))

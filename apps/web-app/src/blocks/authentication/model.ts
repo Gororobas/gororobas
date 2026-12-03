@@ -1,7 +1,7 @@
 import { EmailCodeRequest } from "@gororobas/domain/authentication/auth-contract"
 import { Operations, Proofs } from "@yielded/auth"
 import { Option, Predicate, Schema } from "effect"
-import { defineTaggedUnion } from "foldkit/schema"
+import { UiSchema } from "effect/ui"
 
 import { SessionState } from "../../session-access"
 
@@ -29,7 +29,7 @@ export const AuthenticationNotice = Schema.Literals([
 
 export type AuthenticationNotice = typeof AuthenticationNotice.Type
 
-export const Stage = defineTaggedUnion({
+export const Stage = UiSchema.TaggedEnum({
   Restoring: {},
   EnteringEmail: {
     email: Schema.String,

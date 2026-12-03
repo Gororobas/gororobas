@@ -1,14 +1,16 @@
 import type { CreditedMediaAssetRow, CreditedProfile } from "@gororobas/domain/media-assets/domain"
 import { msg, plural } from "@lingui/core/macro"
 import { Color, Recipe, Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
+import { cssClass } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import type { Translator } from "../../lib/translations"
 import { imageUrl } from "../../media-urls"
 import { AppText } from "../app-text"
 import * as Icons from "../icons"
-import { styledAttributes, styledClassName } from "../pleat-attributes"
 import type { ViewInputs as PopoverDrawerViewInputs } from "../popover-drawer"
 import { profileAvatar } from "../profile-avatar/view"
 import { focusRingDeclarations } from "../styles/focus-ring"
@@ -132,14 +134,16 @@ const badgeLabelStyle = Style.make({
 /** "📷 Ana +2": the first person credited, and how many more there are. */
 export const badgeChildren = <Message>(
   { attribution, i18n }: Readonly<{ attribution: MediaAttribution; i18n: Translator }>,
-  h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> => [
+  h: Html.H<Message>,
+): ReadonlyArray<View.Content<Message>> => [
   Icons.camera({ size: "sm" }),
   ...EffectArray.match(attribution.credits, {
-    onEmpty: () => [h.span(styledAttributes([], badgeLabelStyle), [i18n._(msg`Credits`)])],
+    onEmpty: () => [h.span.pipe(css(badgeLabelStyle)).children([i18n._(msg`Credits`)])],
     onNonEmpty: ([first, ...others]) => [
-      h.span(styledAttributes([], badgeLabelStyle), [creditName(first)]),
-      ...(EffectArray.isReadonlyArrayNonEmpty(others) ? [h.span([], [`+${others.length}`])] : []),
+      h.span.pipe(css(badgeLabelStyle)).children([creditName(first)]),
+      ...(EffectArray.isReadonlyArrayNonEmpty(others)
+        ? [h.span.children([`+${others.length}`])]
+        : []),
     ],
   }),
 ]
@@ -205,16 +209,16 @@ const licenseStyle = Style.make({
   Style.when(When.focusVisible, focusRingDeclarations),
 )
 
-const externalLinkAttributes = <Message>(href: string, h: HtmlBuilder<Message>) => [
-  h.Href(href),
-  h.Attribute("target", "_blank"),
-  h.Attribute("rel", "noopener noreferrer"),
-]
+const externalLinkAttributes = (url: string) => ({
+  href: url,
+  target: "_blank",
+  rel: "noopener noreferrer",
+})
 
-const credit = <Message>(entry: MediaCredit, h: HtmlBuilder<Message>): Html =>
+const credit = <Message>(entry: MediaCredit, h: Html.H<Message>): View.Content<Message> =>
   Option.match(entry.maybeProfile, {
     onSome: (profile) =>
-      h.span(styledAttributes([], personStyle), [
+      h.span.pipe(css(personStyle)).children([
         profileAvatar(
           {
             name: profile.name,
@@ -232,16 +236,17 @@ const credit = <Message>(entry: MediaCredit, h: HtmlBuilder<Message>): Html =>
 
       return Option.match(entry.maybeUrl, {
         onNone: () => AppText.view({ element: "span", weight: "medium", children: [line] }, h),
-        onSome: (url) => h.a(styledAttributes(externalLinkAttributes(url, h), linkStyle), [line]),
+        onSome: (url) =>
+          h.a.attrs(externalLinkAttributes(url)).pipe(css(linkStyle)).children([line]),
       })
     },
   })
 
 const section = <Message>(
-  { title, children }: Readonly<{ title: string; children: ReadonlyArray<Html> }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(styledAttributes([], sectionStyle), [
+  { title, children }: Readonly<{ title: string; children: ReadonlyArray<View.Content<Message>> }>,
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(css(sectionStyle)).children([
     AppText.view(
       {
         element: "h3",
@@ -258,9 +263,9 @@ const section = <Message>(
 /** Everything readers need to credit a photo, inside its popover or drawer. */
 export const details = <Message>(
   { attribution, i18n }: Readonly<{ attribution: MediaAttribution; i18n: Translator }>,
-  h: HtmlBuilder<Message>,
-): Html =>
-  h.div(styledAttributes([], detailsStyle), [
+  h: Html.H<Message>,
+): View.Content<Message> =>
+  h.div.pipe(css(detailsStyle)).children([
     ...EffectArray.match(attribution.credits, {
       onEmpty: () => [],
       onNonEmpty: (credits) => [
@@ -268,10 +273,7 @@ export const details = <Message>(
           {
             title: i18n._(msg`${plural(credits.length, { one: "Author", other: "Authors" })}`),
             children: [
-              h.div(
-                styledAttributes([], creditListStyle),
-                credits.map((entry) => credit(entry, h)),
-              ),
+              h.div.pipe(css(creditListStyle)).children(credits.map((entry) => credit(entry, h))),
             ],
           },
           h,
@@ -284,11 +286,14 @@ export const details = <Message>(
           {
             title: i18n._(msg`License`),
             children: [
-              h.a(styledAttributes(externalLinkAttributes(url, h), licenseStyle), [
-                Icons.copyright({ size: "sm" }),
-                licenseName(url, i18n),
-                Icons.arrowRight({ size: "sm" }),
-              ]),
+              h.a
+                .attrs(externalLinkAttributes(url))
+                .pipe(css(licenseStyle))
+                .children([
+                  Icons.copyright({ size: "sm" }),
+                  licenseName(url, i18n),
+                  Icons.arrowRight({ size: "sm" }),
+                ]),
             ],
           },
           h,
@@ -297,10 +302,10 @@ export const details = <Message>(
     ),
     ...EffectArray.fromOption(
       Option.map(attribution.maybeSourceUrl, (url) =>
-        h.a(styledAttributes(externalLinkAttributes(url, h), linkStyle), [
-          i18n._(msg`See the original post`),
-          Icons.arrowRight({ size: "sm" }),
-        ]),
+        h.a
+          .attrs(externalLinkAttributes(url))
+          .pipe(css(linkStyle))
+          .children([i18n._(msg`See the original post`), Icons.arrowRight({ size: "sm" })]),
       ),
     ),
   ])
@@ -321,22 +326,25 @@ export const popoverDrawerInputs = <Message>(
     i18n: Translator
     corner?: "bottomStart" | "topEnd"
   }>,
-  h: HtmlBuilder<Message>,
-): PopoverDrawerViewInputs => ({
+  h: Html.H<Message>,
+): PopoverDrawerViewInputs<Message> => ({
   title: i18n._(msg`Photo credits`),
   trigger: {
     children: badgeChildren({ attribution, i18n }, h),
-    className: styledClassName(badgeStyle),
+    className: cssClass(badgeStyle),
     ariaLabel: badgeLabel({ attribution, i18n }),
   },
   toContent: () => [details({ attribution, i18n }, h)],
   anchor: { placement: corner === "bottomStart" ? "top-start" : "bottom-end", gap: 6, padding: 8 },
-  panelClassName: styledClassName(panelStyle),
+  panelClassName: cssClass(panelStyle),
   tone: "primary",
 })
 
 /** Pins a credit badge, such as a `PopoverDrawer` built from `popoverDrawerInputs`, to a corner. */
 export const corner = <Message>(
-  { corner = "bottomStart", badge }: Readonly<{ corner?: "bottomStart" | "topEnd"; badge: Html }>,
-  h: HtmlBuilder<Message>,
-): Html => h.div(styledAttributes([], cornerStyle({ corner })), [badge])
+  {
+    corner = "bottomStart",
+    badge,
+  }: Readonly<{ corner?: "bottomStart" | "topEnd"; badge: View.Content<Message> }>,
+  h: Html.H<Message>,
+): View.Content<Message> => h.div.pipe(css(cornerStyle({ corner }))).children([badge])

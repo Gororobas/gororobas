@@ -2,8 +2,10 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { BookmarkState } from "@gororobas/domain/common/enums"
 import type { WikiArticleQueriedCardData } from "@gororobas/domain/wiki/domain"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import type { Html, HtmlBuilder } from "foldkit/html"
+import { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
 
 import { wikiArticleUrl } from "../../app/route"
 import { translatorFor } from "../../lib/translations"
@@ -12,7 +14,6 @@ import { primaryName } from "../../lib/wiki-article-names"
 import { articleThumbnailUrl } from "../../media-urls"
 import { AppText } from "../app-text"
 import * as Icons from "../icons"
-import { styledAttributes } from "../pleat-attributes"
 import { focusRingDeclarations } from "../styles/focus-ring"
 import { duration, fontWeight, radius, space, tones } from "../theme"
 import { Thumbnail } from "../thumbnail"
@@ -40,54 +41,62 @@ export type WikiArticleRowConfig = Readonly<{
 }>
 
 /** A linked line for one article: thumbnail, kind, name and scientific name. */
-export const view = <Message>(config: WikiArticleRowConfig, h: HtmlBuilder<Message>): Html => {
+export const view = <Message>(
+  config: WikiArticleRowConfig,
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const { article } = config
   const name = primaryName(article)
   const subtitle = Option.orElse(config.maybeSubtitle ?? Option.none(), () =>
     EffectArray.head(article.scientificNames),
   )
 
-  return h.a(styledAttributes([h.Href(wikiArticleUrl(config.language, article))], rowStyle), [
-    Thumbnail.view({ maybeSrc: articleThumbnailUrl(article), alt: name }, h),
-    h.div(styledAttributes([], textStyle), [
-      AppText.view(
-        {
-          appearance: "caption",
-          isMuted: true,
-          children: [kindLabel(article, translatorFor(config.language))],
-        },
-        h,
-      ),
-      AppText.view(
-        {
-          element: "span",
-          appearance: "large",
-          weight: "semibold",
-          lineHeight: "tight",
-          styles: [nameStyle],
-          children: [name],
-        },
-        h,
-      ),
+  return h.a
+    .attr("href", String(wikiArticleUrl(config.language, article)))
+    .pipe(css(rowStyle))
+    .children([
+      Thumbnail.view({ maybeSrc: articleThumbnailUrl(article), alt: name }, h),
+      h.div.pipe(css(textStyle)).children([
+        AppText.view(
+          {
+            appearance: "caption",
+            isMuted: true,
+            children: [kindLabel(article, translatorFor(config.language))],
+          },
+          h,
+        ),
+        AppText.view(
+          {
+            element: "span",
+            appearance: "large",
+            weight: "semibold",
+            lineHeight: "tight",
+            styles: [nameStyle],
+            children: [name],
+          },
+          h,
+        ),
+        ...EffectArray.fromOption(
+          Option.map(subtitle, (text) =>
+            AppText.view({ appearance: "footnote", element: "span", children: [text] }, h),
+          ),
+        ),
+      ]),
       ...EffectArray.fromOption(
-        Option.map(subtitle, (text) =>
-          AppText.view({ appearance: "footnote", element: "span", children: [text] }, h),
+        Option.map(
+          bookmarkLabel(
+            { article, maybeBookmarkState: config.maybeBookmarkState ?? Option.none() },
+            translatorFor(config.language),
+          ),
+          (label) =>
+            h.span
+              .attr("title", String(label))
+              .attr("aria-label", String(label))
+              .pipe(css(bookmarkStyle))
+              .children([Icons.bookmarkCheck({ size: "md" })]),
         ),
       ),
-    ]),
-    ...EffectArray.fromOption(
-      Option.map(
-        bookmarkLabel(
-          { article, maybeBookmarkState: config.maybeBookmarkState ?? Option.none() },
-          translatorFor(config.language),
-        ),
-        (label) =>
-          h.span(styledAttributes([h.Title(label), h.AriaLabel(label)], bookmarkStyle), [
-            Icons.bookmarkCheck({ size: "md" }),
-          ]),
-      ),
-    ),
-  ])
+    ])
 }
 
 const chipStyle = Style.make({
@@ -123,15 +132,18 @@ export const chip = <Message>(
     article,
     language,
   }: Readonly<{ article: WikiArticleQueriedCardData; language: SupportedLanguage }>,
-  h: HtmlBuilder<Message>,
-): Html => {
+  h: Html.H<Message>,
+): View.Content<Message> => {
   const name = primaryName(article)
 
-  return h.a(styledAttributes([h.Href(wikiArticleUrl(language, article))], chipStyle), [
-    Thumbnail.view({ maybeSrc: articleThumbnailUrl(article), alt: "", size: "xs" }, h),
-    AppText.view(
-      { element: "span", appearance: "footnote", styles: [chipNameStyle], children: [name] },
-      h,
-    ),
-  ])
+  return h.a
+    .attr("href", String(wikiArticleUrl(language, article)))
+    .pipe(css(chipStyle))
+    .children([
+      Thumbnail.view({ maybeSrc: articleThumbnailUrl(article), alt: "", size: "xs" }, h),
+      AppText.view(
+        { element: "span", appearance: "footnote", styles: [chipNameStyle], children: [name] },
+        h,
+      ),
+    ])
 }

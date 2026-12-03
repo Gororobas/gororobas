@@ -1,17 +1,16 @@
-import { Combobox } from "@foldkit/ui"
 import { InformationVisibility } from "@gororobas/domain/common/enums"
-import { WhosOnFirstId } from "@gororobas/domain/common/external-identifiers"
 import { ProfileLocationId } from "@gororobas/domain/common/ids"
 import { GazetteerPlace, GazetteerPlaceSummary } from "@gororobas/domain/places/domain"
 import { ElevationInMeters, ProfileLocationData } from "@gororobas/domain/profiles/locations"
 import { Schema } from "effect"
-import { AsyncData } from "foldkit"
+import { AsyncResult } from "effect/reactivity"
 
 import { ClientFailure } from "../../../../lib/client-failure"
 
-export const PlaceCombobox = Combobox.makeBlock(WhosOnFirstId)
-
-export const Locations = AsyncData.Schema(Schema.Array(ProfileLocationData), ClientFailure)
+export const Locations = AsyncResult.Schema({
+  success: Schema.Array(ProfileLocationData),
+  error: ClientFailure,
+})
 
 export const FormMode = Schema.Literals(["Place", "FreeText"])
 export type FormMode = typeof FormMode.Type
@@ -60,11 +59,12 @@ export const Form = Schema.Struct({
 export type Form = typeof Form.Type
 
 export const Model = Schema.Struct({
-  locations: Locations.schema,
+  placeInput: Schema.String,
+  isPlaceListOpen: Schema.Boolean,
+  locations: Locations,
   /** Bumped after every change, so the timeline reloads. */
   reloadCount: Schema.Int,
   maybeForm: Schema.Option(Form),
-  placeCombobox: PlaceCombobox.Model,
   searchResults: Schema.Array(GazetteerPlaceSummary),
   /** Removing asks first: the entry waiting for that answer. */
   maybeConfirmingDeleteId: Schema.Option(ProfileLocationId),

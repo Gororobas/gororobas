@@ -3,11 +3,13 @@ import type { CreditedMediaAssetRow } from "@gororobas/domain/media-assets/domai
 import type { ProfilePageData } from "@gororobas/domain/profiles/domain"
 import { msg } from "@lingui/core/macro"
 import { Style } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, type DateTime, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
 
 import type { ClientFailure } from "../../../lib/client-failure"
+import { matchLoaded, isRefreshing, isStale } from "../../../lib/load-result"
 import { mediaCaption } from "../../../lib/media-caption"
 import type { Translator } from "../../../lib/translations"
 import { imageUrl } from "../../../media-urls"
@@ -17,9 +19,10 @@ import * as Icons from "../../../ui/icons"
 import { LoadingState, type LoadingStateConfig } from "../../../ui/loading-state"
 import { type MediaAttribution, MediaCredit } from "../../../ui/media-credit"
 import type { GalleryPhoto } from "../../../ui/photo-gallery"
-import { styledAttributes } from "../../../ui/pleat-attributes"
+import { popoverDrawer } from "../../../ui/popover-drawer"
+import { surfaceFor } from "../../../ui/popover-drawer/state"
 import { breakpoint, space } from "../../../ui/theme"
-import { PhotoCreditsBinding, type ProfileViewBuilder, photoCreditId } from "../composition"
+import { type ProfileViewBuilder, photoCreditId } from "../composition"
 import { Message } from "../message"
 import type { Collection, Model } from "../model"
 import { ObserveCollectionEnd } from "../mount"
@@ -57,13 +60,13 @@ export const asyncView = <A>(
     i18n,
   }: Readonly<{
     i18n: Translator
-    asyncData: AsyncData.AsyncData<A, ClientFailure>
-    loading: LoadingStateConfig
-    onData: (data: A) => Html
+    asyncData: AsyncResult.AsyncResult<A, ClientFailure>
+    loading: LoadingStateConfig<typeof Message.Type>
+    onData: (data: A) => View.Content<typeof Message.Type>
   }>,
   h: ProfileViewBuilder,
-): Html =>
-  AsyncData.matchData(asyncData, {
+): View.Content<typeof Message.Type> =>
+  matchLoaded(asyncData, {
     onEmpty: () => LoadingState.view(loading, h),
     onFailure: () =>
       EmptyState.view(
@@ -109,41 +112,32 @@ export const galleryPhotos = ({
 export const photoCredit = (
   { model, photo, i18n }: Readonly<{ model: Model; photo: ProfilePhoto; i18n: Translator }>,
   h: ProfileViewBuilder,
-): ReadonlyArray<Html> =>
+): ReadonlyArray<View.Content<typeof Message.Type>> =>
   MediaCredit.hasCredits(photo.attribution)
-    ? EffectArray.fromOption(
-        Option.map(
-          EffectArray.findFirst(
-            model.photoCredits,
-            (credit) => credit.id === photoCreditId(photo.key),
-          ),
-          (instance) =>
-            MediaCredit.corner(
-              {
-                badge: h.block(
-                  PhotoCreditsBinding.embedView({
-                    key: instance.id,
-                    slotId: instance.id,
-                    model: instance,
-                    viewInputs: MediaCredit.popoverDrawerInputs(
-                      { attribution: photo.attribution, i18n },
-                      h,
-                    ),
-                  }),
-                ),
-              },
-              h,
-            ),
+    ? [
+        MediaCredit.corner(
+          {
+            badge: popoverDrawer(h, {
+              ...MediaCredit.popoverDrawerInputs({ attribution: photo.attribution, i18n }, h),
+              id: photoCreditId(photo.key),
+              open: surfaceFor(model.overlay, photoCreditId(photo.key)),
+              onOpenChange: (surface) =>
+                Message.ChangedOverlay({
+                  overlay: surface === null ? null : { id: photoCreditId(photo.key), surface },
+                }),
+            }),
+          },
+          h,
         ),
-      )
+      ]
     : []
 
 type Paged<Item> = Readonly<{ items: ReadonlyArray<Item>; hasMore: boolean }>
 
 export const isEmptyData = <Item>(
-  asyncData: AsyncData.AsyncData<Paged<Item>, ClientFailure>,
+  asyncData: AsyncResult.AsyncResult<Paged<Item>, ClientFailure>,
 ): boolean =>
-  Option.exists(AsyncData.getData(asyncData), (data) =>
+  Option.exists(AsyncResult.value(asyncData), (data) =>
     EffectArray.isReadonlyArrayEmpty(data.items),
   )
 
@@ -163,48 +157,42 @@ export const pagedView = <Item>(
   }: Readonly<{
     collection: Collection
     i18n: Translator
-    asyncData: AsyncData.AsyncData<Paged<Item>, ClientFailure>
-    loading: LoadingStateConfig
-    onItems: (items: ReadonlyArray<Item>) => Html
+    asyncData: AsyncResult.AsyncResult<Paged<Item>, ClientFailure>
+    loading: LoadingStateConfig<typeof Message.Type>
+    onItems: (items: ReadonlyArray<Item>) => View.Content<typeof Message.Type>
   }>,
   h: ProfileViewBuilder,
-): Html =>
+): View.Content<typeof Message.Type> =>
   asyncView(
     {
       i18n,
       asyncData,
       loading,
       onData: (data) =>
-        h.div(
-          [],
-          [
-            onItems(data.items),
-            ...(data.hasMore
-              ? [
-                  AsyncData.isStale(asyncData)
-                    ? h.div(styledAttributes([], moreStyle), [
-                        AppButton.view(
-                          {
-                            mode: "outline",
-                            size: "sm",
-                            onClick: Message.ReachedCollectionEnd({ collection }),
-                            children: [i18n._(msg`Couldn't load more. Try again`)],
-                          },
-                          h,
-                        ),
-                      ])
-                    : h.keyed("div")(
-                        `${collection}-end`,
-                        styledAttributes(
-                          [h.OnMount(ObserveCollectionEnd({ collection }))],
-                          moreStyle,
-                        ),
-                        AsyncData.isRefreshing(asyncData) ? [LoadingState.view(loading, h)] : [],
+        h.div.children([
+          onItems(data.items),
+          ...(data.hasMore
+            ? [
+                isStale(asyncData)
+                  ? h.div.pipe(css(moreStyle)).children([
+                      AppButton.view(
+                        {
+                          mode: "outline",
+                          size: "sm",
+                          onClick: Message.ReachedCollectionEnd({ collection }),
+                          children: [i18n._(msg`Couldn't load more. Try again`)],
+                        },
+                        h,
                       ),
-                ]
-              : []),
-          ],
-        ),
+                    ])
+                  : h.div
+                      .key(`${collection}-end`)
+                      .onMount(ObserveCollectionEnd({ collection }))
+                      .pipe(css(moreStyle))
+                      .children(isRefreshing(asyncData) ? [LoadingState.view(loading, h)] : []),
+              ]
+            : []),
+        ]),
     },
     h,
   )

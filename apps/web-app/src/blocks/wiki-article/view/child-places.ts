@@ -2,11 +2,13 @@ import type { SupportedLanguage } from "@gororobas/domain/common/enums"
 import type { WikiChildPlace } from "@gororobas/domain/wiki/domain"
 import { msg, plural, select } from "@lingui/core/macro"
 import { Style, When } from "@pleat/core"
+import { css } from "@pleat/ui"
 import { Array as EffectArray, Option } from "effect"
-import { AsyncData } from "foldkit"
-import type { Html } from "foldkit/html"
+import { AsyncResult } from "effect/reactivity"
+import { View } from "effect/ui"
 
 import { wikiArticleUrl } from "../../../app/route"
+import { isRefreshing } from "../../../lib/load-result"
 import { translatorFor } from "../../../lib/translations"
 import { nameParts, primaryName } from "../../../lib/wiki-article-names"
 import { AppButton } from "../../../ui/app-button"
@@ -14,7 +16,6 @@ import { AppText } from "../../../ui/app-text"
 import { EmptyState } from "../../../ui/empty-state"
 import * as Icons from "../../../ui/icons"
 import * as PlaceOutline from "../../../ui/place-outline/view"
-import { styledAttributes } from "../../../ui/pleat-attributes"
 import { SectionCard } from "../../../ui/section-card"
 import { focusRingDeclarations } from "../../../ui/styles/focus-ring"
 import { radius, space, toneColors, tones } from "../../../ui/theme"
@@ -67,15 +68,16 @@ const childCard = (
     page,
   }: Readonly<{ child: WikiChildPlace; language: SupportedLanguage; page: PlacePage }>,
   h: WikiArticleViewBuilder,
-): Html => {
+): View.Content<typeof Message.Type> => {
   const name = primaryName(child.card)
 
-  return h.keyed("a")(
-    child.card.id,
-    styledAttributes([h.Href(wikiArticleUrl(language, child.card))], cardStyle),
-    [
+  return h.a
+    .key(child.card.id)
+    .attr("href", String(wikiArticleUrl(language, child.card)))
+    .pipe(css(cardStyle))
+    .children([
       Option.match(Option.fromNullishOr(child.outline), {
-        onNone: () => h.div(styledAttributes([], missingOutlineStyle)),
+        onNone: () => h.div.pipe(css(missingOutlineStyle)),
         onSome: (outline) =>
           PlaceOutline.view(
             {
@@ -97,8 +99,7 @@ const childCard = (
           ),
       }),
       AppText.view({ element: "span", weight: "medium", styles: [nameStyle], children: [name] }, h),
-    ],
-  )
+    ])
 }
 
 /**
@@ -108,7 +109,7 @@ const childCard = (
 export const view = (
   { model, language, page }: Readonly<{ model: Model; language: SupportedLanguage; page: Page }>,
   h: WikiArticleViewBuilder,
-): ReadonlyArray<Html> => {
+): ReadonlyArray<View.Content<typeof Message.Type>> => {
   if (page.kind !== "PLACE") {
     return []
   }
@@ -116,7 +117,7 @@ export const view = (
   const i18n = translatorFor(language)
   const { name, gender } = nameParts(page)
   const hasNone = Option.exists(
-    AsyncData.getData(model.childPlacesAsyncData),
+    AsyncResult.value(model.childPlacesAsyncData),
     (loaded) => loaded.totalCount === 0,
   )
 
@@ -136,58 +137,56 @@ export const view = (
                   onData: ({ places, totalCount }) => {
                     const shownCount = places.length
 
-                    return h.div(
-                      [],
-                      [
-                        EffectArray.match(places, {
-                          onEmpty: () =>
-                            EmptyState.view(
-                              { icon: Icons.mapPoint, title: i18n._(msg`No places here yet`) },
-                              h,
-                            ),
-                          onNonEmpty: (shown) =>
-                            h.div(
-                              styledAttributes([], gridStyle),
+                    return h.div.children([
+                      EffectArray.match(places, {
+                        onEmpty: () =>
+                          EmptyState.view(
+                            { icon: Icons.mapPoint, title: i18n._(msg`No places here yet`) },
+                            h,
+                          ),
+                        onNonEmpty: (shown) =>
+                          h.div
+                            .pipe(css(gridStyle))
+                            .children(
                               shown.map((child) => childCard({ child, language, page }, h)),
                             ),
-                        }),
-                        ...(places.length < totalCount
-                          ? [
-                              h.div(styledAttributes([], footerStyle), [
-                                AppText.view(
-                                  {
-                                    element: "p",
-                                    appearance: "footnote",
-                                    isMuted: true,
-                                    children: [
-                                      i18n._(
-                                        msg`${plural(totalCount, {
-                                          one: `Showing ${shownCount} of # place`,
-                                          other: `Showing ${shownCount} of # places`,
-                                        })}`,
-                                      ),
-                                    ],
-                                  },
-                                  h,
-                                ),
-                                AppButton.view(
-                                  {
-                                    mode: "outline",
-                                    onClick: Message.ClickedLoadMoreChildPlaces(),
-                                    isDisabled: AsyncData.isRefreshing(model.childPlacesAsyncData),
-                                    children: [
-                                      AsyncData.isRefreshing(model.childPlacesAsyncData)
-                                        ? i18n._(msg`Loading…`)
-                                        : i18n._(msg`Show more places`),
-                                    ],
-                                  },
-                                  h,
-                                ),
-                              ]),
-                            ]
-                          : []),
-                      ],
-                    )
+                      }),
+                      ...(places.length < totalCount
+                        ? [
+                            h.div.pipe(css(footerStyle)).children([
+                              AppText.view(
+                                {
+                                  element: "p",
+                                  appearance: "footnote",
+                                  isMuted: true,
+                                  children: [
+                                    i18n._(
+                                      msg`${plural(totalCount, {
+                                        one: `Showing ${shownCount} of # place`,
+                                        other: `Showing ${shownCount} of # places`,
+                                      })}`,
+                                    ),
+                                  ],
+                                },
+                                h,
+                              ),
+                              AppButton.view(
+                                {
+                                  mode: "outline",
+                                  onClick: Message.ClickedLoadMoreChildPlaces(),
+                                  isDisabled: isRefreshing(model.childPlacesAsyncData),
+                                  children: [
+                                    isRefreshing(model.childPlacesAsyncData)
+                                      ? i18n._(msg`Loading…`)
+                                      : i18n._(msg`Show more places`),
+                                  ],
+                                },
+                                h,
+                              ),
+                            ]),
+                          ]
+                        : []),
+                    ])
                   },
                 },
                 h,
