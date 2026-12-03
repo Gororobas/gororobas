@@ -1,8 +1,8 @@
 {
   "references": {
-    "@effect/ui": {
-      "source": "github:Effect-TS/ui#9a74c8278e18ceea2ef0aa153d1b78fb69a8694a",
-      "description": "Effect UI framework (@effect/ui, @effect/ui-kit, @effect/ui-devtools) — LLMS.md and source code for components, commands, queries, subscriptions, router, and DOM host"
+    "effect": {
+      "source": "npm:effect@4.2.0",
+      "description": "Effect v4 source, including effect/ui, effect/sql and effect/eventlog (replaces the repos/effect subtree)"
     },
     "pleat-ui": {
       "source": "./repos/pleat-ui",
@@ -19,6 +19,10 @@
     "jazz-tools": {
       "source": "npm:jazz-tools@2.0.0-beta.7",
       "description": "Jazz 2.0 Beta (s.defineSchema, s.table, definePermissions, jazz-tools/backend, local-first client)"
+    },
+    "@yielded/auth": {
+      "source": "github:yielded-dev/auth",
+      "description": "@yielded/auth - effect-based authentication"
     }
   }
 }
