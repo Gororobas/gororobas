@@ -132,7 +132,7 @@ export const noLiteralStylesOutsideTheme = rule(
 )
 
 let exportedConstants
-export const collectConstants = (directories = ["apps", "packages"]) => {
+export const collectConstants = (directories = ["packages"]) => {
   const declarations = new Map()
   const walk = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

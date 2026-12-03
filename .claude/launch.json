@@ -2,97 +2,15 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "mailpit",
-      "runtimeExecutable": "mailpit",
-      "runtimeArgs": [],
-      "port": 8025
-    },
-    {
-      "name": "api-seeded",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/server", "start"],
-      "env": {
-        "API_PORT": "4100",
-        "AUTH_ORIGIN": "http://localhost:4543",
-        "APP_DB_FILENAME": ":memory:",
-        "WORKFLOWS_DB_FILENAME": ":memory:",
-        "MEDIA_ASSETS_DIRECTORY": "data/seeded-media-assets",
-        "SEED_SCALE": "small"
-      },
-      "port": 4100
-    },
-    {
-      "name": "web-seeded",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/web-app", "dev"],
-      "env": {
-        "WEB_PORT": "4543",
-        "API_PORT": "4100"
-      },
-      "port": 4543
-    },
-    {
-      "name": "api-migrated",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/server", "start"],
-      "env": {
-        "API_PORT": "4200",
-        "AUTH_ORIGIN": "http://localhost:4643",
-        "APP_DB_FILENAME": "data/migrated/gororobas.db",
-        "WORKFLOWS_DB_FILENAME": ":memory:",
-        "MEDIA_ASSETS_DIRECTORY": "data/migrated/media-assets"
-      },
-      "port": 4200
-    },
-    {
-      "name": "web-migrated",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/web-app", "dev"],
-      "env": {
-        "WEB_PORT": "4643",
-        "API_PORT": "4200"
-      },
-      "port": 4643
-    },
-    {
-      "name": "wiki-explorations-server",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/wiki-explorations", "server"],
-      "port": 4561
-    },
-    {
-      "name": "wiki-explorations",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/wiki-explorations", "dev"],
-      "port": 4560
-    },
-    {
       "name": "live-draft-solid",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "/Users/h/dev/live-draft-solid", "--pm-on-fail=ignore", "dev"],
+      "runtimeArgs": [
+        "--dir",
+        "/Users/h/dev/live-draft-solid",
+        "--pm-on-fail=ignore",
+        "dev"
+      ],
       "port": 3000
-    },
-    {
-      "name": "claims-server",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/claims-server", "start"],
-      "env": {
-        "API_PORT": "4300",
-        "JAZZ_DATA_DIR": "data/jazz-migrated",
-        "GEL_DEBUG_DIR": "../../packages/migration/debug",
-        "SYNTROPEDIA_PATH": "../server/scripts/syntropedia/syntropedia-plants.json"
-      },
-      "port": 4300
-    },
-    {
-      "name": "claims-web",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@gororobas/claims-web", "dev"],
-      "env": {
-        "WEB_PORT": "4550",
-        "API_PORT": "4300"
-      },
-      "port": 4550
     }
   ]
 }

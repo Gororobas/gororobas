@@ -3,7 +3,6 @@
   "permissions": {
     "allow": [
       "Bash(pnpm run check)",
-      "Bash(pnpm run check-bdd)",
       "Bash(pnpm run check-test-inventory)",
       "Bash(pnpm run type-check)",
       "Bash(pnpm run lint:check)",
@@ -12,8 +11,7 @@
       "Bash(pnpm run test *)",
       "Bash(pnpm exec vitest *)",
       "Bash(pnpm --filter * type-check)",
-      "Bash(pnpm --filter * test *)",
-      "Bash(pnpm --filter @gororobas/server dev:sign-in *)"
+      "Bash(pnpm --filter * test *)"
     ]
   },
   "sandbox": {

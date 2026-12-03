@@ -123,7 +123,7 @@ export default defineConfig({
       // The runner erases heterogeneous step errors and services after the public overloads validate their composition.
       rules: { "effecttsgo/any-unknown-in-error-context": "off" },
     },
-    { files: ["apps/*/src/**", "packages/*/src/**"], rules: { "import/no-cycle": "error" } },
+    { files: ["packages/*/src/**"], rules: { "import/no-cycle": "error" } },
     {
       files: ["linting/**"],
       rules: {
@@ -137,40 +137,11 @@ export default defineConfig({
     },
 
     {
-      // Build-time tooling that reads JSON files and the theme's plain data; it never runs in the app.
-      files: ["apps/web-app/src/design-sync/**"],
-      rules: {
-        ...Object.fromEntries(
-          Object.keys(effect.configs.recommended.rules).map((rule) => [rule, "off" as const]),
-        ),
-        "custom-lint-rules/no-node-apis": "off",
-      },
-    },
-
-    {
-      files: ["packages/migration/**", "apps/claims-server/src/migration/**"],
+      files: ["packages/migration/**"],
       rules: { "custom-lint-rules/no-schema-decode-unknown": "off" },
     },
     {
-      files: ["apps/web-app/**/*", "apps/claims-web/**/*"],
-      rules: {
-        ...Object.fromEntries(
-          Object.keys(designSystem.rules).map((name) => [
-            `design-system/${name}`,
-            "error" as const,
-          ]),
-        ),
-      },
-    },
-    {
-      files: ["apps/claims-web/**/*"],
-      rules: {
-        // @effect/ui and @effect/ui-kit annotate their public APIs with @stability experimental.
-        "effecttsgo/experimental-api-usage": "off",
-      },
-    },
-    {
-      files: ["packages/claims-domain/**", "apps/claims-server/**", "apps/claims-web/**"],
+      files: ["packages/claims-domain/**"],
       rules: {
         "effect/prefer-effect-fn": "error",
         "effect/require-schema-type-alias": "error",
@@ -278,23 +249,10 @@ export default defineConfig({
     },
 
     {
-      files: ["packages/migration/src/**/*preview*", "packages/migration/preview/**"],
+      files: ["packages/migration/src/**/*preview*"],
       rules: Object.fromEntries(
         Object.keys(effect.configs.recommended.rules).map((rule) => [rule, "off" as const]),
       ),
-    },
-    {
-      // Pasted into a browser's devtools console, where there's no Effect to import.
-      files: ["apps/server/scripts/syntropedia/dump-indexed-db.js"],
-      rules: Object.fromEntries(
-        Object.keys(effect.configs.recommended.rules).map((rule) => [rule, "off" as const]),
-      ),
-    },
-    {
-      files: ["apps/server/src/db/migrations-effect/**"],
-      rules: {
-        "unicorn/filename-case": "off",
-      },
     },
     {
       files: [
@@ -348,7 +306,6 @@ export default defineConfig({
     "oxlint.jev.config.ts",
     "traits.ts",
     "vitest.shared.ts",
-    "apps/server/scripts/test-auth.ts",
     "packages/migration/src/gel",
     "packages/migration/src/gel.interfaces.ts",
     "**/jazz.generated.ts",

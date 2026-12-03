@@ -14,7 +14,11 @@
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "moduleResolution": "NodeNext",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "types": [],
     "isolatedModules": true,
     "noImplicitReturns": false,
@@ -33,19 +37,21 @@
     "module": "NodeNext",
     "removeComments": false,
     "paths": {
-      "@gororobas/domain": ["./packages/domain/src/index.js"],
-      "@gororobas/domain/*": ["./packages/domain/src/*.js"],
-      "@gororobas/domain/test/*": ["./packages/domain/test/*.js"],
-      "@gororobas/claims-domain": ["./packages/claims-domain/src/index.js"],
-      "@gororobas/claims-domain/*": ["./packages/claims-domain/src/*.js"],
-      "@gororobas/effect-bdd": ["./packages/effect-bdd/src/index.js"],
-      "@gororobas/effect-bdd/*": ["./packages/effect-bdd/src/*.js"],
-      "@gororobas/effect-bdd/test/*": ["./packages/effect-bdd/test/*.js"],
-      "@gororobas/server": ["./apps/server/src/index.js"],
-      "@gororobas/server/*": ["./apps/server/src/*.js"],
-      "@gororobas/server/test/*": ["./apps/server/test/*.js"],
-      "@gororobas/effect-sql-turso-browser": ["./packages/effect-sql-turso-browser/src/index.js"],
-      "@gororobas/effect-sql-turso-browser/*": ["./packages/effect-sql-turso-browser/src/*.js"]
+      "@gororobas/domain": [
+        "./packages/domain/src/index.js"
+      ],
+      "@gororobas/domain/*": [
+        "./packages/domain/src/*.js"
+      ],
+      "@gororobas/domain/test/*": [
+        "./packages/domain/test/*.js"
+      ],
+      "@gororobas/claims-domain": [
+        "./packages/claims-domain/src/index.js"
+      ],
+      "@gororobas/claims-domain/*": [
+        "./packages/claims-domain/src/*.js"
+      ]
     }
   }
 }

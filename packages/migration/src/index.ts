@@ -1,12 +1,13 @@
 /**
- * Gel to SQLite Migration CLI
+ * Gel export CLI
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
-import { IdGenLive } from "@gororobas/server/id-gen-live"
+import { IdGen } from "@gororobas/domain"
 import { Effect } from "effect"
 import { Layer } from "effect"
 import { Command } from "effect/cli"
 import { KeyValueStore } from "effect/persistence"
+import { v7 } from "uuid"
 
 import { GelClientLive } from "./gel-client.js"
 import { migrate } from "./migration.js"
@@ -18,7 +19,13 @@ Command.run(migrate, { version: "0.0.0" }).pipe(
       Layer.provide(
         KeyValueStore.layerFileSystem(new URL("../debug/id-mappings", import.meta.url).pathname),
       ),
-      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, GelClientLive, IdGenLive)),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          NodeServices.layer,
+          GelClientLive,
+          Layer.succeed(IdGen, { generate: () => v7() }),
+        ),
+      ),
     ),
   ),
   NodeRuntime.runMain,

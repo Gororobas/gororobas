@@ -1,7 +1,5 @@
 packages:
-  - apps/*
   - packages/*
-  - repos/pleat/packages/*
 
 allowBuilds:
   "@ariga/atlas": false
@@ -39,7 +37,7 @@ catalog:
   effect-units: ^1.0.1
   glob: ^13.0.6
   jazz-tools: 2.0.0-beta.7
-  loro-crdt: ^1.16.4
+  loro-crdt: 1.16.4
   loro-prosemirror: ^0.4.4
   nanoid: ^6.0.2
   typescript: 7.0.2
@@ -97,25 +95,9 @@ minimumReleaseAgeExclude:
 nodeLinker: hoisted
 
 overrides:
-  # Pleat is a workspace package that pins its own dev versions; one copy of each runtime must serve the whole app.
   effect: "catalog:"
-  "@effect/platform-browser": "catalog:"
   # Hoisted effect-oxlint and its plugins must share the same Schema runtime.
   "@mpsuesser/oxlint-plugin-effect>effect": "catalog:"
 
-# Pleat still peer-depends on the retired @effect/ui package; its imports are aliased to effect/ui in the app's vite and tsconfig.
-# Drop this once Pleat retargets effect/ui.
-packageExtensions:
-  "@pleat/ui":
-    peerDependenciesMeta:
-      "@effect/ui":
-        optional: true
-  "@pleat/core":
-    peerDependenciesMeta:
-      "@effect/ui":
-        optional: true
-
 patchedDependencies:
-  "@yielded/auth-persistence@0.1.0-beta.47": patches/@yielded__auth-persistence@0.1.0-beta.47.patch
-  "@yielded/auth@0.1.0-beta.47": patches/@yielded__auth@0.1.0-beta.47.patch
   loro-crdt@1.16.4: patches/loro-crdt@1.16.4.patch

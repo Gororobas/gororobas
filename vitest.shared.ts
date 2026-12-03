@@ -5,7 +5,7 @@ import type { ViteUserConfig } from "vitest/config"
 const path = Effect.runSync(Effect.provide(Path.Path, NodePath.layer))
 
 const alias = (name: string) => {
-  const packageRoot = name === "server" ? "apps/server" : path.join("packages", name)
+  const packageRoot = path.join("packages", name)
   return {
     [`${name}/test`]: path.join(import.meta.dirname, packageRoot, "test"),
     [`@gororobas/${name}`]: path.join(import.meta.dirname, packageRoot, "src"),
@@ -20,9 +20,6 @@ const config: ViteUserConfig = {
   test: {
     alias: {
       ...alias("domain"),
-      ...alias("effect-bdd"),
-      ...alias("effect-sql-turso-browser"),
-      ...alias("server"),
     },
     fakeTimers: {
       toFake: undefined,

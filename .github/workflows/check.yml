@@ -22,6 +22,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Non-mutating: formatting, type checks, lint, every collected test, paired BDD coverage
+      # Non-mutating: formatting, type checks, lint, every collected test
       # and the test-inventory guard.
       - run: pnpm run check

@@ -3,7 +3,7 @@
  *
  * Projects select their tests by glob, so a misconfigured include/exclude can silently drop
  * a whole suite from `pnpm run check`. External-service tests (`*.external.test.ts`) are the only
- * intentional exclusion; they run through `pnpm --filter @gororobas/server test:external`.
+ * intentional exclusion.
  */
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Array as EffectArray, Console, Effect, HashSet, Path, Schema } from "effect"

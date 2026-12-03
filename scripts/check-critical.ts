@@ -14,11 +14,7 @@ class CriticalCheckFailedError extends Schema.TaggedError<CriticalCheckFailedErr
   { message: Schema.String },
 ) {}
 
-const TARGET_PATTERNS = [
-  "packages/claims-domain/src/**/*.ts",
-  "apps/claims-server/src/**/*.ts",
-  "apps/claims-web/src/**/*.ts",
-]
+const TARGET_PATTERNS = ["packages/claims-domain/src/**/*.ts"]
 
 const loadTraits = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
@@ -137,13 +133,7 @@ const runJevOxlint = Effect.gen(function* () {
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make(
       "./node_modules/.bin/oxlint",
-      [
-        "--deny-warnings",
-        "--config=./oxlint.jev.config.ts",
-        "packages/claims-domain",
-        "apps/claims-server",
-        "apps/claims-web",
-      ],
+      ["--deny-warnings", "--config=./oxlint.jev.config.ts", "packages/claims-domain"],
       {
         cwd: root,
         stdin: "inherit",

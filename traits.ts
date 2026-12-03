@@ -20,7 +20,7 @@ export default {
   decisionConcurrency: 4,
   fileReadConcurrency: 16,
   excludeGitignored: true,
-  excludes: ["**/dist/**", "**/node_modules/**", "repos/**", "apps/web-app/**", "apps/server/**"],
+  excludes: ["**/dist/**", "**/node_modules/**", "repos/**"],
   layerDecisionModel: TypeSafeDecisionModel.layer({
     model: "jev-latest",
   }).pipe(Layer.provide(typeSafeClientLayer)),
