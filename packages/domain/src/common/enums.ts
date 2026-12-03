@@ -228,7 +228,7 @@ export const PlantUsage = Schema.Literals([
 
 export type PlantUsage = typeof PlantUsage.Type
 
-export const PlantingMethod = Schema.Literals([
+export const PlantPropagationMethod = Schema.Literals([
   "SEED",
   "SEEDLING",
   "STEM_CUTTING",
@@ -242,7 +242,7 @@ export const PlantingMethod = Schema.Literals([
   "OFFSET", // Suckers, runners and bulbils: plantlets the plant produces by itself
 ])
 
-export type PlantingMethod = typeof PlantingMethod.Type
+export type PlantPropagationMethod = typeof PlantPropagationMethod.Type
 
 /** Ecological contributions animals can make. */
 export const AnimalEcologicalFunction = Schema.Literals([
@@ -365,8 +365,10 @@ export const WikiEntityKind = Schema.Literals([
   "ANIMAL",
   "BOOK",
   "CONCEPT",
+  "CONTENT_PRODUCER",
   "FILM",
-  "NOTEWORTHY_ENTITY",
+  "NOTEWORTHY_ORGANIZATION",
+  "NOTEWORTHY_PERSON",
   "PLACE",
   "PLANT",
   "PLANT_CULTIVAR",

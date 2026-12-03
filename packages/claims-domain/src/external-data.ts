@@ -19,7 +19,7 @@ import {
   LeafPersistence,
   NonEmptyTrimmedString,
   PlantUsage,
-  PlantingMethod,
+  PlantPropagationMethod,
   PruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
@@ -107,7 +107,7 @@ export const SyntropediaObservedData = Schema.Struct({
   climateZones: Schema.Array(ClimateZone),
   seedStorageBehavior: Schema.OptionFromNullOr(SeedStorageBehavior),
   usages: Schema.Array(PlantUsage),
-  plantingMethods: Schema.Array(PlantingMethod),
+  plantingMethods: Schema.Array(PlantPropagationMethod),
   edibleParts: Schema.Array(EdiblePlantPart),
   daysToHarvest: Schema.OptionFromNullOr(
     Schema.Struct({

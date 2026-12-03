@@ -23,7 +23,7 @@ import {
   NonEmptyTrimmedString,
   PlantLifecycle,
   PlantUsage,
-  PlantingMethod,
+  PlantPropagationMethod,
   PruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
@@ -140,7 +140,7 @@ export const ClaimData = Schema.TaggedUnion({
     value: SeedStorageBehavior,
   },
   PLANTING_METHOD: {
-    value: PlantingMethod,
+    value: PlantPropagationMethod,
   },
   EDIBLE_PART: {
     value: EdiblePlantPart,
