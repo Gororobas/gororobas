@@ -102,15 +102,6 @@ const validateRequest = (request: NextRequest) =>
     const hmac = crypto.createHmac('sha256', secret)
     const computedSignature = hmac.update(bodyText).digest('hex')
 
-    if (computedSignature !== signatureKey) {
-      return yield* Effect.fail(
-        new AuthWebhookError({
-          message: 'Invalid signature',
-          status: 401,
-        }),
-      )
-    }
-
     const trusted = Buffer.from(computedSignature, 'hex')
     const untrusted = Buffer.from(signatureKey, 'hex')
     if (
