@@ -4,25 +4,25 @@ import {
   ClimateZone,
   EdiblePlantPart,
   GrammaticalGender,
-  GrowthForm,
-  GrowthRate,
+  PlantGrowthForm,
+  PlantGrowthRate,
   IntNonNegative,
   LeafPersistence,
   LoroDocUpdate,
   NonEmptyTrimmedString,
   PlantLifecycle,
-  PlantUsage,
+  PlantUsageByHumans,
   PlantPropagationMethod,
-  PruningResponse,
+  PlantPruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
   SupportedLanguage,
   TiptapDocument,
-  UrlAsString,
+  HttpUrl,
 } from "@gororobas/domain"
 import { Schema, SchemaGetter } from "effect"
 
-export const CrownForm = GororobasDomain.CrownShape
+export const CrownForm = GororobasDomain.TreeCrownShape
 
 export type CrownForm = typeof CrownForm.Type
 
@@ -31,26 +31,26 @@ export {
   ClimateZone,
   EdiblePlantPart,
   GrammaticalGender,
-  GrowthForm,
-  GrowthRate,
+  PlantGrowthForm,
+  PlantGrowthRate,
   IntNonNegative,
   LeafPersistence,
   LoroDocUpdate,
   NonEmptyTrimmedString,
   PlantLifecycle,
-  PlantUsage,
+  PlantUsageByHumans,
   PlantPropagationMethod,
-  PruningResponse,
+  PlantPruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
   SupportedLanguage,
   TiptapDocument,
-  UrlAsString,
+  HttpUrl,
 }
 
 export type NonEmptyTrimmedString = typeof NonEmptyTrimmedString.Type
 
-export type UrlAsString = typeof UrlAsString.Type
+export type HttpUrl = typeof HttpUrl.Type
 
 export const ArticleKind = Schema.Literals(["PLANT", "PLANT_CULTIVAR"])
 

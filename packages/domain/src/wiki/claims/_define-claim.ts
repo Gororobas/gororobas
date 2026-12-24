@@ -1,17 +1,12 @@
 import { Schema, SchemaAST } from "effect"
 import { Struct } from "effect/Schema"
 
-import { WikiEntityKind } from "../../common/enums.js"
-
-/** @todo a placeholder for no */
+/**
+ * @todo this is a placeholder, what do we need from the final schema?
+ */
 export function defineClaim<
   const Tag extends SchemaAST.LiteralValue,
   const Fields extends Struct.Fields,
->(props: {
-  tag: Tag
-  fields: Fields
-  applicableKinds: readonly WikiEntityKind[]
-  version: number
-}) {
-  return Schema.TaggedStruct(props.tag, props.fields)
+>(props: { id: Tag; fields: Fields; version: number }) {
+  return Schema.TaggedStruct(props.id, props.fields)
 }

@@ -15,16 +15,16 @@ import {
   CrownForm,
   EdiblePlantPart,
   GrammaticalGender,
-  GrowthForm,
-  GrowthRate,
+  PlantGrowthForm,
+  PlantGrowthRate,
   IntNonNegative,
   LeafPersistence,
   LoroDocUpdateBase64,
   NonEmptyTrimmedString,
   PlantLifecycle,
-  PlantUsage,
+  PlantUsageByHumans,
   PlantPropagationMethod,
-  PruningResponse,
+  PlantPruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
   SupportedLanguage,
@@ -121,14 +121,14 @@ export const ClaimData = Schema.TaggedUnion({
     value: PlantLifecycle,
   },
   PRUNING_RESPONSE: {
-    value: PruningResponse,
+    value: PlantPruningResponse,
     seasonNote: Schema.OptionFromNullOr(NonEmptyTrimmedString),
   },
   GROWTH_FORM: {
-    value: GrowthForm,
+    value: PlantGrowthForm,
   },
   GROWTH_RATE: {
-    value: GrowthRate,
+    value: PlantGrowthRate,
   },
   LEAF_PERSISTENCE: {
     value: LeafPersistence,
@@ -146,7 +146,7 @@ export const ClaimData = Schema.TaggedUnion({
     value: EdiblePlantPart,
   },
   PLANT_USAGE: {
-    value: PlantUsage,
+    value: PlantUsageByHumans,
   },
   HEIGHT_CM: {
     range: FiniteNumberRange,

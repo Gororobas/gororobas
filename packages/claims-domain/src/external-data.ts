@@ -14,28 +14,28 @@ import {
   ClimateZone,
   CrownForm,
   EdiblePlantPart,
-  GrowthForm,
-  GrowthRate,
+  PlantGrowthForm,
+  PlantGrowthRate,
   LeafPersistence,
   NonEmptyTrimmedString,
-  PlantUsage,
+  PlantUsageByHumans,
   PlantPropagationMethod,
-  PruningResponse,
+  PlantPruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
-  UrlAsString,
+  HttpUrl,
   UtcTimestamp,
 } from "./primitives.js"
 
 export const WikidataObservedData = Schema.Struct({
   wikidataId: WikidataId,
   revisionId: Schema.Int,
-  sourceUrl: UrlAsString,
+  sourceUrl: HttpUrl,
   labels: Schema.Record(Schema.String, NonEmptyTrimmedString),
   descriptions: Schema.Record(Schema.String, NonEmptyTrimmedString),
   taxonNames: Schema.Array(NonEmptyTrimmedString),
   gbifTaxonIds: Schema.Array(GbifTaxonId),
-  wikipediaUrls: Schema.Record(Schema.String, UrlAsString),
+  wikipediaUrls: Schema.Record(Schema.String, HttpUrl),
   imageFilenames: Schema.Array(NonEmptyTrimmedString),
 })
 
@@ -57,10 +57,10 @@ export const GbifVernacularName = Schema.Struct({
 export type GbifVernacularName = typeof GbifVernacularName.Type
 
 export const GbifMediaItem = Schema.Struct({
-  identifier: UrlAsString,
+  identifier: HttpUrl,
   creator: Schema.OptionFromNullOr(NonEmptyTrimmedString),
   license: Schema.OptionFromNullOr(NonEmptyTrimmedString),
-  references: Schema.OptionFromNullOr(UrlAsString),
+  references: Schema.OptionFromNullOr(HttpUrl),
 })
 
 export type GbifMediaItem = typeof GbifMediaItem.Type
@@ -68,7 +68,7 @@ export type GbifMediaItem = typeof GbifMediaItem.Type
 export const GbifObservedData = Schema.Struct({
   taxonId: GbifTaxonId,
   checklistKey: NonEmptyTrimmedString,
-  sourceUrl: UrlAsString,
+  sourceUrl: HttpUrl,
   scientificName: NonEmptyTrimmedString,
   taxonRank: NonEmptyTrimmedString,
   classification: Schema.Array(GbifTaxonClassificationNode),
@@ -80,16 +80,16 @@ export type GbifObservedData = typeof GbifObservedData.Type
 
 export const SyntropediaObservedData = Schema.Struct({
   syntropediaPlantId: SyntropediaPlantId,
-  sourceUrl: UrlAsString,
+  sourceUrl: HttpUrl,
   scientificName: NonEmptyTrimmedString,
   scientificNameSynonyms: Schema.Array(NonEmptyTrimmedString),
   family: Schema.OptionFromNullOr(NonEmptyTrimmedString),
   names: Schema.Record(Schema.String, Schema.Array(NonEmptyTrimmedString)),
   strata: Schema.Array(AgroforestryStratum),
   successionalGroup: Schema.OptionFromNullOr(SuccessionalGroup),
-  growthForm: Schema.OptionFromNullOr(GrowthForm),
-  growthRate: Schema.OptionFromNullOr(GrowthRate),
-  pruningResponse: Schema.OptionFromNullOr(PruningResponse),
+  growthForm: Schema.OptionFromNullOr(PlantGrowthForm),
+  growthRate: Schema.OptionFromNullOr(PlantGrowthRate),
+  pruningResponse: Schema.OptionFromNullOr(PlantPruningResponse),
   leafPersistence: Schema.OptionFromNullOr(LeafPersistence),
   heightCmRange: Schema.OptionFromNullOr(
     Schema.Struct({
@@ -106,7 +106,7 @@ export const SyntropediaObservedData = Schema.Struct({
   crownForm: Schema.OptionFromNullOr(CrownForm),
   climateZones: Schema.Array(ClimateZone),
   seedStorageBehavior: Schema.OptionFromNullOr(SeedStorageBehavior),
-  usages: Schema.Array(PlantUsage),
+  usages: Schema.Array(PlantUsageByHumans),
   plantingMethods: Schema.Array(PlantPropagationMethod),
   edibleParts: Schema.Array(EdiblePlantPart),
   daysToHarvest: Schema.OptionFromNullOr(

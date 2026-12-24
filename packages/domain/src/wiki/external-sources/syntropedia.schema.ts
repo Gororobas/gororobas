@@ -1,21 +1,21 @@
 import { Schema } from "effect"
 
+import { SyntropediaPlantId } from "../../common/external-identifiers.js"
+import { NonEmptyTrimmedString, HttpUrl } from "../../common/primitives.js"
+import { makeRange } from "../../common/range.js"
 import {
   AgroforestryStratum,
   ClimateZone,
-  CrownShape,
-  GrowthForm,
-  GrowthRate,
+  TreeCrownShape,
+  PlantGrowthForm,
+  PlantGrowthRate,
   LeafPersistence,
-  type PlantUsage,
+  type PlantUsageByHumans,
   type PlantPropagationMethod,
-  PruningResponse,
+  PlantPruningResponse,
   SeedStorageBehavior,
   SuccessionalGroup,
-} from "../../common/enums.js"
-import { SyntropediaPlantId } from "../../common/external-identifiers.js"
-import { NonEmptyTrimmedString, UrlAsString } from "../../common/primitives.js"
-import { makeRange } from "../../common/range.js"
+} from "../enums.js"
 
 /**
  * Syntropedia's plant functions (`funcoes`), merged where its labels pair two things ("Medicinal &
@@ -101,13 +101,13 @@ export const SyntropediaPlant = Schema.Struct({
   /** One of Syntropedia's strata spans two of ours ("Medium-High"): both are listed. */
   strata: Schema.Array(AgroforestryStratum),
   successionalGroup: Schema.NullOr(SuccessionalGroup),
-  growthForm: Schema.NullOr(GrowthForm),
-  growthRate: Schema.NullOr(GrowthRate),
-  pruningResponse: Schema.NullOr(PruningResponse),
+  growthForm: Schema.NullOr(PlantGrowthForm),
+  growthRate: Schema.NullOr(PlantGrowthRate),
+  pruningResponse: Schema.NullOr(PlantPruningResponse),
   leafPersistence: Schema.NullOr(LeafPersistence),
   heightInMeters: Schema.NullOr(MetersRange),
   crownDiameterInMeters: Schema.NullOr(MetersRange),
-  crownShape: Schema.NullOr(CrownShape),
+  crownShape: Schema.NullOr(TreeCrownShape),
   climateZones: Schema.Array(ClimateZone),
   functions: Schema.Array(SyntropediaFunction),
   /** The caveat (which part, when) is in `comment`. */
@@ -121,7 +121,7 @@ export const SyntropediaPlant = Schema.Struct({
   comment: Schema.NullOr(NonEmptyTrimmedString),
   photo: Schema.NullOr(
     Schema.Struct({
-      url: UrlAsString,
+      url: HttpUrl,
       /** Author, license and source in one string, as Syntropedia writes it. */
       credit: Schema.NullOr(NonEmptyTrimmedString),
     }),
@@ -148,7 +148,9 @@ const USAGES_BY_FUNCTION = {
   POLLINATOR_SUPPORT: ["ECOSYSTEM_SERVICE"],
   BIOCONTROL_AND_REPELLENT: ["BIOCONTROL"],
   ORNAMENTAL: ["ORNAMENTAL"],
-} as const satisfies { readonly [Function in SyntropediaFunction]: ReadonlyArray<PlantUsage> }
+} as const satisfies {
+  readonly [Function in SyntropediaFunction]: ReadonlyArray<PlantUsageByHumans>
+}
 
 /**
  * Our closest planting methods. A lumped group asserts each method it lumps ("Rhizomes/Tubers/

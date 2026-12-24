@@ -35,9 +35,9 @@ import {
 } from "../ids.js"
 import {
   NonEmptyTrimmedString,
-  PruningResponse,
+  PlantPruningResponse,
   SupportedLanguage,
-  UrlAsString,
+  HttpUrl,
   UtcTimestamp,
 } from "../primitives.js"
 
@@ -55,7 +55,7 @@ export const ExternalProvenance = Schema.Struct({
   provider: ExternalProvider,
   observationId: ExternalObservationId,
   observedAt: UtcTimestamp,
-  sourceUrl: UrlAsString,
+  sourceUrl: HttpUrl,
 })
 
 export type ExternalProvenance = typeof ExternalProvenance.Type
@@ -80,7 +80,7 @@ export type LocalizedNameProjection = {
 }
 
 export type PruningResponseProjection = {
-  readonly response: PruningResponse
+  readonly response: PlantPruningResponse
   readonly seasonNote: Option.Option<NonEmptyTrimmedString>
   readonly sources: ReadonlyArray<ValueSource>
 }
@@ -94,7 +94,7 @@ export type PhotoMediaProjection = {
 
 export type ExternalLinkProjection = {
   readonly label: string
-  readonly url: UrlAsString
+  readonly url: HttpUrl
   readonly provider: ExternalProvider
 }
 
@@ -117,7 +117,7 @@ const claimToValueSource = (claim: ClaimAdded): ValueSource =>
 
 const observationToValueSource = (
   observation: ExternalDataObserved,
-  sourceUrl: UrlAsString,
+  sourceUrl: HttpUrl,
 ): ValueSource =>
   ValueSource.cases.EXTERNAL.make({
     provenance: ExternalProvenance.make({
@@ -152,7 +152,7 @@ export type MergeSourcedValuesInput<Value> = {
   readonly claimEntries: ReadonlyArray<{ readonly claim: ClaimAdded; readonly value: Value }>
   readonly externalEntries: ReadonlyArray<{
     readonly observation: ExternalDataObserved
-    readonly sourceUrl: UrlAsString
+    readonly sourceUrl: HttpUrl
     readonly values: ReadonlyArray<Value>
   }>
   readonly keyOf: (value: Value) => string
@@ -305,7 +305,7 @@ type ProviderRollup = {
   }>
   readonly scientificEntry: {
     readonly observation: ExternalDataObserved
-    readonly sourceUrl: UrlAsString
+    readonly sourceUrl: HttpUrl
     readonly values: ReadonlyArray<NonEmptyTrimmedString>
   }
   readonly links: ReadonlyArray<ExternalLinkProjection>
@@ -555,7 +555,7 @@ export const extractTaxonomy = (
 const upsertPruningResponse = (
   byKey: HashMap.HashMap<string, PruningResponseProjection>,
   entry: {
-    readonly response: PruningResponse
+    readonly response: PlantPruningResponse
     readonly seasonNote: Option.Option<NonEmptyTrimmedString>
     readonly source: ValueSource
   },

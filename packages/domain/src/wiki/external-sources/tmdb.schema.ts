@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { TmdbId } from "../../common/external-identifiers.js"
+import { HttpUrl } from "../../common/primitives.js"
 
 export const TmdbMediaType = Schema.Literals(["movie", "tv"])
 export type TmdbMediaType = typeof TmdbMediaType.Type
@@ -175,7 +176,7 @@ export const TmdbWorkSuggestion = Schema.Struct({
   year: Schema.NullOr(Schema.Int),
   originalLanguage: Schema.String,
   overview: Schema.NullOr(Schema.String),
-  sourceUrl: Schema.String,
+  sourceUrl: HttpUrl,
 })
 
 export type TmdbWorkSuggestion = typeof TmdbWorkSuggestion.Type

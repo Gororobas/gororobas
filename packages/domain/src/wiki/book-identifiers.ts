@@ -1,6 +1,6 @@
 import { Array as EffectArray, Number as EffectNumber, Option, Schema } from "effect"
 
-import { GoogleBooksVolumeId } from "./external-identifiers.js"
+import { GoogleBooksVolumeId } from "../common/external-identifiers.js"
 
 /** The ISBN without separators, as Google Books lists industry identifiers ("978-85-…" is "97885…"). */
 export const isbnDigits = (isbn: string): string => isbn.replaceAll(/[\s-]/g, "").toUpperCase()

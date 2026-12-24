@@ -19,7 +19,7 @@ import {
   ProfileId,
   SyntropediaPlantId,
   TiptapDocument,
-  UrlAsString,
+  HttpUrl,
   WikiEntityId,
   WikidataId,
   computeIncrementalArticleTextUpdate,
@@ -199,9 +199,7 @@ describe("claims-domain schemas and projections", () => {
       const wikidataId = yield* Schema.decodeEffect(WikidataId)("Q171076")
       const gbifId = yield* Schema.decodeEffect(GbifTaxonId)("2947261")
 
-      const sourceUrl = yield* Schema.decodeEffect(UrlAsString)(
-        "https://www.wikidata.org/wiki/Q171076",
-      )
+      const sourceUrl = yield* Schema.decodeEffect(HttpUrl)("https://www.wikidata.org/wiki/Q171076")
 
       const ptLabel = yield* Schema.decodeEffect(NonEmptyTrimmedString)("Gliricidia")
       const taxonName = yield* Schema.decodeEffect(NonEmptyTrimmedString)("Gliricidia sepium")
@@ -303,7 +301,7 @@ describe("claims-domain schemas and projections", () => {
     const syntropediaId = Schema.decodeSync(SyntropediaPlantId)("101")
     const ptName = Schema.decodeSync(NonEmptyTrimmedString)("Gliricídia")
     const sciName = Schema.decodeSync(NonEmptyTrimmedString)("Gliricidia sepium")
-    const wikidataUrl = Schema.decodeSync(UrlAsString)("https://www.wikidata.org/wiki/Q171076")
+    const wikidataUrl = Schema.decodeSync(HttpUrl)("https://www.wikidata.org/wiki/Q171076")
     const ts = DateTime.makeUnsafe(1_735_000_000_000)
 
     const claims: ReadonlyArray<ClaimAdded> = [

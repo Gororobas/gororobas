@@ -8,7 +8,7 @@ import {
   IntNonNegative,
   PositiveInteger,
   TimestampedStruct,
-  UrlAsString,
+  HttpUrl,
 } from "../common/primitives.js"
 import { MediaAssetDescriptions } from "./attachments.js"
 
@@ -70,7 +70,7 @@ const coreMediaAssetRowFields = {
   /** Who uploaded it; null for media imported from a provider. */
   ownerProfileId: Schema.NullOr(ProfileId),
   /** The license it's shared under, such as a provider's CC BY photo. Null for uploads. */
-  licenseUrl: Schema.NullOr(UrlAsString),
+  licenseUrl: Schema.NullOr(HttpUrl),
 }
 
 export const MediaAssetRow = Schema.Union([
@@ -95,7 +95,7 @@ export type MediaAssetRow = typeof MediaAssetRow.Type
 
 export const MediaAssetCredit = Schema.Struct({
   creditLine: Schema.NullOr(Schema.String),
-  creditUrl: Schema.NullOr(Schema.String),
+  creditUrl: Schema.NullOr(HttpUrl),
   mediaAssetId: MediaAssetId,
   orderIndex: IntNonNegative,
   personId: Schema.NullOr(PersonId),
@@ -120,7 +120,7 @@ export type CreditedProfile = typeof CreditedProfile.Type
 export const DisplayedMediaCredit = Schema.Struct({
   profile: Schema.NullOr(CreditedProfile),
   creditLine: Schema.NullOr(Schema.String),
-  creditUrl: Schema.NullOr(Schema.String),
+  creditUrl: Schema.NullOr(HttpUrl),
 })
 
 export type DisplayedMediaCredit = typeof DisplayedMediaCredit.Type

@@ -38,11 +38,12 @@ export * from "./authorization/session.js"
 
 // Common types
 export * from "./common/enums.js"
+export * from "./wiki/enums.js"
 export * from "./common/id-gen.js"
 export * from "./common/ids.js"
 export * from "./common/primitives.js"
 export * from "./common/external-identifiers.js"
-export * from "./common/book-identifiers.js"
+export * from "./wiki/book-identifiers.js"
 
 // Rich-text
 export * from "./rich-text/domain.js"

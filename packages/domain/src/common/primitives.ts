@@ -167,11 +167,13 @@ export const TemperatureInCelsius = celsiusNumbers.pipe(
   ),
 )
 
-export const UrlAsString = Schema.Trimmed.check(
-  Schema.makeFilter((s) => URL.canParse(s) || "must be an URL", {
-    identifier: "UrlAsString",
-    title: "Asserts the string can be parsed as an URL",
-    description: "Uses URL.canParse",
+/** A web address. Other schemes are rejected: a `javascript:` URL runs when a reader clicks it. */
+export const HttpUrl = Schema.Trimmed.check(
+  Schema.isPattern(/^https?:\/\//i),
+  Schema.makeFilter((s) => URL.canParse(s) || "must be a web address", {
+    identifier: "HttpUrl",
+    title: "Web address",
+    description: "An http or https URL.",
   }),
 )
 
