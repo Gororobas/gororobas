@@ -17,7 +17,6 @@
     "effect": "catalog:",
     "gel": "^2.2.1",
     "json-diff-ts": "^4.10.4",
-    "loro-crdt": "catalog:",
     "uuid": "catalog:"
   },
   "devDependencies": {

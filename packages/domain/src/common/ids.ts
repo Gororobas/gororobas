@@ -53,16 +53,14 @@ export type ModerationEventId = typeof ModerationEventId.Type
 export const WikiEntityId = UUID.pipe(Schema.brand("WikiEntityId"))
 export type WikiEntityId = typeof WikiEntityId.Type
 
+export const ClaimId = UUID.pipe(Schema.brand("ClaimId"))
+export type ClaimId = typeof ClaimId.Type
+
 export const ExternalDataObservationId = UUID.pipe(Schema.brand("ExternalDataObservationId"))
 export type ExternalDataObservationId = typeof ExternalDataObservationId.Type
 
 export const NanoId = Schema.String.pipe(Schema.brand("NanoId"))
 export type NanoId = typeof NanoId.Type
-
-export const LoroListItemId = NanoId.check(Schema.isMinLength(12), Schema.isMaxLength(12)).pipe(
-  Schema.brand("LoroListItemId"),
-)
-export type LoroListItemId = typeof LoroListItemId.Type
 
 /** Identifies a node within one Tiptap document; unique per document, not globally. */
 export const TiptapNodeId = NanoId.check(Schema.isMinLength(12), Schema.isMaxLength(12)).pipe(

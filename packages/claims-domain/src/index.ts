@@ -18,8 +18,6 @@ export * from "./jazz/jazz.generated.js"
 
 export * from "./jazz/effect-table.js"
 
-export * from "./projections/article-text.js"
-
 export * from "./projections/property-extractors.js"
 
 export * from "./projections/server-lenses.js"

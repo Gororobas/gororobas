@@ -17,7 +17,6 @@
     "@yielded/auth": "catalog:",
     "effect": "catalog:",
     "effect-units": "catalog:",
-    "loro-crdt": "catalog:",
     "nanoid": "catalog:",
     "uuid": "catalog:"
   }

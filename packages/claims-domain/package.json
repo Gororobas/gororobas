@@ -16,8 +16,7 @@
   "dependencies": {
     "@gororobas/domain": "workspace:^",
     "effect": "catalog:",
-    "jazz-tools": "catalog:",
-    "loro-crdt": "catalog:"
+    "jazz-tools": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:"

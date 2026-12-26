@@ -22,7 +22,7 @@ const JsonAttributes = Schema.Record(Schema.NonEmptyString, Schema.Json)
  */
 const NodeIdAttribute = { nodeId: Schema.optional(Schema.NullOr(TiptapNodeId)) }
 
-// Attributes stay open so content from other Tiptap extensions round-trips through the CRDT.
+// Attributes stay open so content from other Tiptap extensions round-trips unchanged.
 const NodeIdAttributes = Schema.StructWithRest(Schema.Struct(NodeIdAttribute), [JsonAttributes])
 
 export const EntityReferenceTarget = Schema.Union([

@@ -216,9 +216,6 @@ catalogs:
     jazz-tools:
       specifier: 2.0.0-beta.7
       version: 2.0.0-beta.7
-    loro-crdt:
-      specifier: 1.16.4
-      version: 1.16.4
     nanoid:
       specifier: ^6.0.2
       version: 6.0.2
@@ -235,9 +232,6 @@ catalogs:
 overrides:
   effect: ^4.2.0
   '@mpsuesser/oxlint-plugin-effect>effect': ^4.2.0
-
-patchedDependencies:
-  loro-crdt@1.16.4: 14330de4b1c08af3704243bbe8e27e2d89cc8703576fd24b9f2030fd00b758bd
 
 importers:
 
@@ -342,9 +336,6 @@ importers:
       jazz-tools:
         specifier: 'catalog:'
         version: 2.0.0-beta.7(effect@4.2.0)(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(ws@8.23.1)
-      loro-crdt:
-        specifier: 'catalog:'
-        version: 1.16.4(patch_hash=14330de4b1c08af3704243bbe8e27e2d89cc8703576fd24b9f2030fd00b758bd)
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
@@ -373,9 +364,6 @@ importers:
       effect-units:
         specifier: 'catalog:'
         version: 1.0.1(effect@4.2.0)
-      loro-crdt:
-        specifier: 'catalog:'
-        version: 1.16.4(patch_hash=14330de4b1c08af3704243bbe8e27e2d89cc8703576fd24b9f2030fd00b758bd)
       nanoid:
         specifier: 'catalog:'
         version: 6.0.2
@@ -400,9 +388,6 @@ importers:
       json-diff-ts:
         specifier: ^4.10.4
         version: 4.10.5
-      loro-crdt:
-        specifier: 'catalog:'
-        version: 1.16.4(patch_hash=14330de4b1c08af3704243bbe8e27e2d89cc8703576fd24b9f2030fd00b758bd)
       uuid:
         specifier: 'catalog:'
         version: 14.0.3
@@ -3088,9 +3073,6 @@ packages:
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
-  loro-crdt@1.16.4:
-    resolution: {integrity: sha512-UPufMpHSEMLRVjWfCjhVbOD8nkCDwxdfVk4Uer6xTEFAcNn+X+oGYWGgIIYuAgofc8UiI0ERZUIMnP7ib/kh6w==}
-
   lru-cache@11.5.4:
     resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
     engines: {node: 20 || >=22}
@@ -5596,8 +5578,6 @@ snapshots:
       p-locate: 5.0.0
 
   long@5.3.2: {}
-
-  loro-crdt@1.16.4(patch_hash=14330de4b1c08af3704243bbe8e27e2d89cc8703576fd24b9f2030fd00b758bd): {}
 
   lru-cache@11.5.4: {}
 

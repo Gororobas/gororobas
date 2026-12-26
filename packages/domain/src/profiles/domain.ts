@@ -5,6 +5,7 @@ import { Schema, Struct } from "effect"
 
 import { InformationVisibility, ProfileVisibility, WikiEntityKind } from "../common/enums.js"
 import {
+  ClaimId,
   MediaAssetId,
   PersonId,
   ProfileId,
@@ -95,6 +96,8 @@ export type ProfilePageData = typeof ProfilePageData.Type
  */
 export const ProfileContent = Schema.Struct({
   publicationIds: Schema.Array(PublicationId),
+  /** Every claim it made, authored or inferred from its publications. */
+  claimIds: Schema.Array(ClaimId),
   wikiEntityBookmarkIds: Schema.Array(WikiEntityId),
   publicationCommentIds: Schema.Array(PublicationCommentId),
   imageIds: Schema.Array(MediaAssetId),
@@ -104,6 +107,7 @@ export type ProfileContent = typeof ProfileContent.Type
 
 export const ProfileContentCounts = Schema.Struct({
   publications: Schema.Finite,
+  claims: Schema.Finite,
   wikiEntityBookmarks: Schema.Finite,
   publicationComments: Schema.Finite,
   images: Schema.Finite,
@@ -113,6 +117,7 @@ export type ProfileContentCounts = typeof ProfileContentCounts.Type
 
 export const countProfileContent = (content: ProfileContent): ProfileContentCounts => ({
   publications: content.publicationIds.length,
+  claims: content.claimIds.length,
   wikiEntityBookmarks: content.wikiEntityBookmarkIds.length,
   publicationComments: content.publicationCommentIds.length,
   images: content.imageIds.length,

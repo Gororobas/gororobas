@@ -3,8 +3,6 @@ export * from "./apis.js"
 
 // Domain entities
 export * from "./publication-comments/domain.js"
-export * from "./crdts/domain.js"
-export * from "./crdts/errors.js"
 export * from "./media-assets/domain.js"
 export * from "./people/domain.js"
 export * from "./places/domain.js"
@@ -45,7 +43,6 @@ export * from "./wiki/book-identifiers.js"
 
 // Rich-text
 export * from "./rich-text/domain.js"
-export * from "./rich-text/loro-prosemirror.js"
 export * from "./rich-text/tiptap-to-html.js"
 export * from "./rich-text/tiptap-to-text.js"
 
@@ -53,7 +50,6 @@ export * from "./rich-text/tiptap-to-text.js"
 export * from "./common/utils/dates.js"
 export * from "./common/utils/handles.js"
 export * from "./common/utils/strings.js"
-export * from "./crdts/lib.js"
 
 export * from "./rich-text/entity-reference-extension.js"
 export * from "./rich-text/media-gallery-extension.js"

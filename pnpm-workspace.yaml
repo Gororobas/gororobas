@@ -19,7 +19,6 @@ catalog:
   effect-units: ^1.0.1
   glob: ^13.0.6
   jazz-tools: 2.0.0-beta.7
-  loro-crdt: 1.16.4
   nanoid: ^6.0.2
   typescript: 7.0.2
   uuid: ^14.0.3
@@ -70,6 +69,3 @@ overrides:
   effect: "catalog:"
   # Hoisted effect-oxlint and its plugins must share the same Schema runtime.
   "@mpsuesser/oxlint-plugin-effect>effect": "catalog:"
-
-patchedDependencies:
-  loro-crdt@1.16.4: patches/loro-crdt@1.16.4.patch

@@ -18,11 +18,9 @@ import {
   ObservedProviderData,
   ProfileId,
   SyntropediaPlantId,
-  TiptapDocument,
   HttpUrl,
   WikiEntityId,
   WikidataId,
-  computeIncrementalArticleTextUpdate,
   decodeClaimAdded,
   decodeExternalDataObserved,
   encodeClaimEventInsert,
@@ -31,7 +29,6 @@ import {
   extractPruningResponses,
   extractScientificNames,
   formatEntityObservedId,
-  projectArticleText,
   resolveExternalIdsForArticle,
   selectLatestObservationRowsByEntity,
   type ExternalDataObservationWithCreatedAt,
@@ -48,18 +45,6 @@ const nextUuid = (): string => {
 
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
-
-const makeTiptapParagraphDoc = (text: string): TiptapDocument =>
-  Schema.decodeSync(TiptapDocument)({
-    type: "doc",
-    version: 1,
-    content: [
-      {
-        type: "paragraph",
-        content: [{ type: "text", text }],
-      },
-    ],
-  })
 
 const ObservationSample = Schema.Struct({
   entityIndex: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3 })),
@@ -240,57 +225,6 @@ describe("claims-domain schemas and projections", () => {
       expect(roundTrippedObs.entityObservedId).toBe(expectedEntityId)
     }),
   )
-
-  it("reconstructs incremental ARTICLE_TEXT Loro updates in chronological order", () => {
-    const articleId = Schema.decodeSync(WikiEntityId)(nextUuid())
-    const userA = Schema.decodeSync(ProfileId)(nextUuid())
-    const userB = Schema.decodeSync(ProfileId)(nextUuid())
-
-    const firstDoc = makeTiptapParagraphDoc("Gliricidia sepium fixes nitrogen.")
-    const firstUpdate = Option.getOrThrow(computeIncrementalArticleTextUpdate([], firstDoc))
-
-    const secondDoc = makeTiptapParagraphDoc(
-      "Gliricidia sepium fixes nitrogen and regrows quickly.",
-    )
-
-    const secondUpdate = Option.getOrThrow(
-      computeIncrementalArticleTextUpdate([firstUpdate], secondDoc),
-    )
-
-    const claims: ReadonlyArray<ClaimAdded> = [
-      ClaimAdded.make({
-        claimId: Schema.decodeSync(ClaimId)(nextUuid()),
-        articleId,
-        claimType: "ARTICLE_TEXT",
-        authorProfileId: Option.some(userB),
-        claimedAt: DateTime.makeUnsafe(1_735_000_020_000),
-        context: Option.none(),
-        note: Option.none(),
-        data: ClaimData.cases.ARTICLE_TEXT.make({
-          language: "en",
-          loroUpdate: secondUpdate,
-        }),
-      }),
-      ClaimAdded.make({
-        claimId: Schema.decodeSync(ClaimId)(nextUuid()),
-        articleId,
-        claimType: "ARTICLE_TEXT",
-        authorProfileId: Option.some(userA),
-        claimedAt: DateTime.makeUnsafe(1_735_000_010_000),
-        context: Option.none(),
-        note: Option.none(),
-        data: ClaimData.cases.ARTICLE_TEXT.make({
-          language: "en",
-          loroUpdate: firstUpdate,
-        }),
-      }),
-    ]
-
-    const projected = Option.getOrThrow(projectArticleText(claims, "en"))
-    expect(projected.plainText).toBe("Gliricidia sepium fixes nitrogen and regrows quickly.")
-    expect(projected.claimCount).toBe(2)
-    expect(projected.contributorIds).toEqual([userA, userB])
-  })
 
   it("merges community claims with external data and resolves GBIF ID fallback from Wikidata P846", () => {
     const articleId = Schema.decodeSync(WikiEntityId)(nextUuid())

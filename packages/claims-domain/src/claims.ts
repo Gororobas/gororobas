@@ -19,7 +19,6 @@ import {
   PlantGrowthRate,
   IntNonNegative,
   LeafPersistence,
-  LoroDocUpdateBase64,
   NonEmptyTrimmedString,
   PlantLifecycle,
   PlantUsageByHumans,
@@ -107,10 +106,6 @@ export const ClaimData = Schema.TaggedUnion({
     language: SupportedLanguage,
     value: NonEmptyTrimmedString,
   },
-  ARTICLE_TEXT: {
-    language: SupportedLanguage,
-    loroUpdate: LoroDocUpdateBase64,
-  },
   STRATUM: {
     value: AgroforestryStratum,
   },
@@ -187,7 +182,6 @@ export const ClaimType = Schema.Literals([
   "NAME",
   "SCIENTIFIC_NAME",
   "ORIGIN_TEXT",
-  "ARTICLE_TEXT",
   "STRATUM",
   "SUCCESSIONAL_GROUP",
   "LIFECYCLE",
