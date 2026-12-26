@@ -2,11 +2,11 @@
   "references": {
     "effect": {
       "source": "npm:effect@4.2.0",
-      "description": "Effect v4 source, including effect/ui, effect/sql and effect/eventlog (replaces the repos/effect subtree)"
+      "description": "Effect v4 source, including effect/ui, effect/sql and effect/eventlog"
     },
-    "pleat-ui": {
-      "source": "./repos/pleat-ui",
-      "description": "Pleat 0.2 (PR #41) retargeted at @effect/ui (@pleat/ui and @pleat-ui/core)"
+    "jazz-tools": {
+      "source": "npm:jazz-tools@2.0.0-beta.7",
+      "description": "Jazz v2 (s.defineSchema, s.table, definePermissions, jazz-tools/backend, local-first client — not Jazz classic / CoValues)"
     },
     "effect-traits": {
       "source": "github:devinjameson/effect-traits",
@@ -15,14 +15,6 @@
     "anti-slop": {
       "source": "github:k-mistele/anti-slop",
       "description": "Strict Oxlint anti-slop, Effect, Martin Fowler, landmines, ai-guard, and Jev rules"
-    },
-    "jazz-tools": {
-      "source": "npm:jazz-tools@2.0.0-beta.7",
-      "description": "Jazz 2.0 Beta (s.defineSchema, s.table, definePermissions, jazz-tools/backend, local-first client)"
-    },
-    "@yielded/auth": {
-      "source": "github:yielded-dev/auth",
-      "description": "@yielded/auth - effect-based authentication"
     }
   }
 }

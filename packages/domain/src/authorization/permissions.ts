@@ -1,9 +1,9 @@
 /**
- * Permission definitions for platform and organization access control.
+ * Permission definitions for platform access control.
  */
 import { HashSet, Schema } from "effect"
 
-import type { OrganizationAccessLevel, PlatformAccessLevelOrVisitor } from "../common/enums.js"
+import type { PlatformAccessLevelOrVisitor } from "../common/enums.js"
 
 export const PlatformPermission = Schema.Literals([
   "people:manage-community-access", // trusting newcomers or blocking members with community access
@@ -18,7 +18,6 @@ export const PlatformPermission = Schema.Literals([
   "media:create",
   "wiki-entity:create",
   "wiki-entity:revise",
-  "organizations:create",
   "publication-comments:create",
   "bookmarks:create",
 ])
@@ -41,13 +40,11 @@ const PLATFORM_PERMISSIONS_BY_ACCESS_LEVEL: Record<
     "profiles:read:community",
     "wiki-entity:create",
     "wiki-entity:revise",
-    "organizations:create",
     "publication-comments:create",
     "bookmarks:create",
   ]),
   NEWCOMER: HashSet.fromIterable(["publications:create:personal", "media:create"]),
   COMMUNITY: HashSet.fromIterable([
-    "organizations:create",
     "publications:create:personal",
     "media:create",
     "publications:read:community",
@@ -60,45 +57,8 @@ const PLATFORM_PERMISSIONS_BY_ACCESS_LEVEL: Record<
   VISITOR: HashSet.empty(),
 }
 
-export const OrganizationPermission = Schema.Literals([
-  "organization:delete",
-  "organization:manage-visibility",
-  "organization:edit-profile",
-  "members:invite",
-  "members:remove",
-  "members:manage",
-  "members:view",
-  "publications:create:organization",
-  "publications:edit",
-  "publications:delete",
-  "publications:view",
-])
-
-export type OrganizationPermission = typeof OrganizationPermission.Type
-
-const ORGANIZATION_PERMISSIONS_BY_ACCESS_LEVEL: Record<
-  OrganizationAccessLevel,
-  HashSet.HashSet<OrganizationPermission>
-> = {
-  EDITOR: HashSet.fromIterable([
-    "publications:create:organization",
-    "publications:edit",
-    "publications:delete",
-    "publications:view",
-    "members:view",
-  ]),
-  MANAGER: HashSet.fromIterable(OrganizationPermission.literals),
-  VIEWER: HashSet.fromIterable(["publications:view", "members:view"]),
-}
-
 export function platformPermissionsFor(
   accessLevel: PlatformAccessLevelOrVisitor,
 ): HashSet.HashSet<PlatformPermission> {
   return PLATFORM_PERMISSIONS_BY_ACCESS_LEVEL[accessLevel]
-}
-
-export function organizationPermissionsFor(
-  accessLevel: OrganizationAccessLevel,
-): HashSet.HashSet<OrganizationPermission> {
-  return ORGANIZATION_PERMISSIONS_BY_ACCESS_LEVEL[accessLevel]
 }

@@ -20,8 +20,5 @@
     "loro-crdt": "catalog:",
     "nanoid": "catalog:",
     "uuid": "catalog:"
-  },
-  "devDependencies": {
-    "loro-prosemirror": "catalog:"
   }
 }

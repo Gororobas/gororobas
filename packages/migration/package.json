@@ -5,7 +5,6 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "type-check": "tsc --noEmit -p tsconfig.json",
     "test": "vitest",
     "migrate": "tsx src/index.ts",
     "generate:gel": "npx @gel/generate edgeql-js --out src/gel --future-polymorphism-as-discriminated-unions --future-strict-type-names",

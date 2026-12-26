@@ -12,15 +12,9 @@ import { AuthenticationSession } from "../../src/authentication/auth-contract.js
 import { AccountRow } from "../../src/authentication/domain.js"
 import { Handle, TimestampColumn } from "../../src/common/primitives.js"
 import { MediaAssetRow } from "../../src/media-assets/domain.js"
-import { OrganizationRow } from "../../src/organizations/domain.js"
 import { PersonRow } from "../../src/people/domain.js"
 import { ProfileRow } from "../../src/profiles/domain.js"
-import {
-  PublicationRevisionRow,
-  PublicationSourceRow,
-  PublicationRow,
-  PublicationTranslationRow,
-} from "../../src/publications/domain.js"
+import { PublicationRow, PublicationTranslationRow } from "../../src/publications/domain.js"
 import {
   assertPropertyEffect,
   avoidsJsonParseKeyCorruption,
@@ -30,11 +24,8 @@ import {
 const rowSchemas = [
   { name: "AccountRow", schema: AccountRow },
   { name: "MediaAssetRow", schema: MediaAssetRow },
-  { name: "OrganizationRow", schema: OrganizationRow },
   { name: "PersonRow", schema: PersonRow },
   { name: "ProfileRow", schema: ProfileRow },
-  { name: "PublicationRevisionRow", schema: PublicationRevisionRow },
-  { name: "PublicationSourceRow", schema: PublicationSourceRow },
   { name: "PublicationRow", schema: PublicationRow },
   { name: "PublicationTranslationRow", schema: PublicationTranslationRow },
   { name: "AuthenticationSession", schema: AuthenticationSession },

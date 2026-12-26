@@ -5,11 +5,9 @@
 import { Effect, HashSet, Result, Schema } from "effect"
 
 import { TrustedAccessLevel } from "../common/enums.js"
-import { OrganizationId } from "../common/ids.js"
-import type { OrganizationPermission, PlatformPermission } from "./permissions.js"
+import type { PlatformPermission } from "./permissions.js"
 import {
   type AccountSession,
-  getSessionOrganizationPermissions,
   getSessionPlatformPermissions,
   isAccountSession,
   currentSession,
@@ -55,14 +53,6 @@ export const allow = Result.succeed
 
 /** Helper to make policies' negative results explicit */
 export const deny = (message: string = "Denied") => Result.fail(message)
-
-/** Always-deny policy for usage in ternaries
- * @example
- * profile.type === 'ORGANIZATION'
-   ? organizationPermission("organization:edit-profile", profile.id)
-   : denyPolicy
- */
-export const denyPolicy = policy(() => deny())
 
 /**
  * Utility types for combining policies
@@ -160,24 +150,3 @@ export const platformPermission = (permission: PlatformPermission) =>
       ? allow(session)
       : deny(`Missing permission ${permission}`)
   })
-
-/**
- * Creates a policy that checks if the current user has a specific organization-level permission.
- */
-export const organizationPermission = (
-  permission: OrganizationPermission,
-  organization_id: OrganizationId,
-) =>
-  assertTrustedPerson.pipe(
-    Effect.flatMap((session) =>
-      policy(() => {
-        const orgPermissions = getSessionOrganizationPermissions(session)
-        const hasPermission = orgPermissions[organization_id]
-          ? HashSet.has(orgPermissions[organization_id], permission)
-          : false
-        return hasPermission
-          ? allow(session)
-          : deny(`Missing permission ${permission} for organization ${organization_id}`)
-      }),
-    ),
-  )

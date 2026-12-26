@@ -51,3 +51,6 @@ experiments/link-inference
 .agents/skills
 agent-reference.local.json
 apps/claims-server/data/
+
+packages/domain-blood-reference
+packages/domain-blood

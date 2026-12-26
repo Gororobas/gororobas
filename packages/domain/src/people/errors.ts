@@ -16,10 +16,7 @@ export class PersonNotFoundError extends Schema.TaggedError<PersonNotFoundError>
   { httpApiStatus: 404 },
 ) {}
 
-/**
- * Deleting the account would leave an organization's members without a manager, or the community
- * without an administrator.
- */
+/** Deleting the account would leave the community without an administrator. */
 export class AccountDeletionError extends Schema.TaggedError<AccountDeletionError>()(
   "AccountDeletionError",
   {

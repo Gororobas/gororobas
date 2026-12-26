@@ -1,5 +1,4 @@
 import { mediaPolicies } from "../media-assets/policies.js"
-import { organizationsPolicies } from "../organizations/policies.js"
 import { peoplePolicies } from "../people/policies.js"
 import { profilePolicies } from "../profiles/policies.js"
 import { publicationCommentsPolicies } from "../publication-comments/policies.js"
@@ -24,7 +23,6 @@ const Policies = {
   // Domain-specific
   publicationComments: publicationCommentsPolicies,
   media: mediaPolicies,
-  organizations: organizationsPolicies,
   people: peoplePolicies,
   publications: publicationsPolicies,
   profiles: profilePolicies,

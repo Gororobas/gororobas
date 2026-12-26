@@ -14,11 +14,6 @@ import {
   CorePublicationMetadata,
   IdGen,
   ModerationStatus,
-  InformationVisibility,
-  OrganizationAccessLevel,
-  OrganizationId,
-  OrganizationRow,
-  OrganizationType,
   PersonId,
   PlatformAccessLevel,
   PublicationVisibility,
@@ -40,7 +35,6 @@ const personalContent = (
   publication: Pick<CorePublicationMetadata, "ownerProfileId" | "visibility">,
 ): ViewableContent => ({
   owner: {
-    type: "PERSON",
     id: PersonId.make(publication.ownerProfileId),
     accessLevel: "COMMUNITY",
   },
@@ -52,28 +46,11 @@ const personalContent = (
 
 const visitorSessionArbitrary = Arbitrary.schema(VisitorSession)
 const accountSessionArbitrary = Arbitrary.schema(AccountSession)
-const trustedAccountSessionArbitrary = Arbitrary.filter(
-  accountSessionArbitrary,
-  (s) => s.accessLevel !== "BLOCKED" && s.accessLevel !== "NEWCOMER",
-)
 const sessionArbitrary = Arbitrary.schema(Session)
 
 const personIdArbitrary = Arbitrary.schema(PersonId)
 const publicationVisibilityArbitrary = Arbitrary.schema(PublicationVisibility)
-const organizationIdArbitrary = Arbitrary.schema(OrganizationId)
-const visibilityArbitrary = Arbitrary.schema(InformationVisibility)
-const organizationTypeArbitrary = Arbitrary.schema(OrganizationType)
 const platformAccessLevelArbitrary = Arbitrary.schema(PlatformAccessLevel)
-
-const organizationArbitrary = Arbitrary.map(
-  Arbitrary.all([organizationIdArbitrary, visibilityArbitrary, organizationTypeArbitrary]),
-  ([id, membersVisibility, type]) =>
-    OrganizationRow.make({
-      id,
-      membersVisibility,
-      type,
-    }),
-)
 
 // ─── Session Helpers ───────────────────────────────
 
@@ -81,19 +58,6 @@ const sessionWithAccessLevel = (
   baseSession: AccountSession,
   accessLevel: AccountSession["accessLevel"],
 ): AccountSession => ({ ...baseSession, accessLevel })
-
-const sessionWithOrgMembership = ({
-  baseSession,
-  organizationId,
-  accessLevel,
-}: {
-  baseSession: AccountSession
-  organizationId: OrganizationId
-  accessLevel: OrganizationAccessLevel
-}): AccountSession => ({
-  ...baseSession,
-  memberships: [...baseSession.memberships, { accessLevel, organizationId }],
-})
 
 // ─── Constants ─────────────────────────────────────────────────
 
@@ -118,7 +82,6 @@ const isModeratorOrAdmin = (session: AccountSession) =>
 const isAdmin = (session: AccountSession) => session.accessLevel === "ADMIN"
 const isNewcomer = (session: AccountSession) => session.accessLevel === "NEWCOMER"
 const isBlocked = (session: AccountSession) => session.accessLevel === "BLOCKED"
-const isNewcomerOrBlocked = (session: AccountSession) => isNewcomer(session) || isBlocked(session)
 
 // ─── Monotonicity Framework ────────────────────────────────────────────
 
@@ -166,7 +129,6 @@ describe("Policies", () => {
                 }),
               ),
               Policies.publicationComments.canCreate,
-              Policies.organizations.canCreate,
               Policies.media.canCreate,
             ]
 
@@ -204,7 +166,6 @@ describe("Policies", () => {
   })
 
   describe("monotonicity", () => {
-    assertMonotonic(Policies.organizations.canCreate, "organizations:canCreate")
     assertMonotonic(Policies.publicationComments.canCreate, "publicationComments:canCreate")
     assertMonotonic(Policies.media.canCreate, "media:canCreate")
   })
@@ -572,301 +533,6 @@ describe("Policies", () => {
             if (isAdmin(session) === true) return true
             return !toAdmin && !fromAdmin
           }),
-      }),
-    )
-  })
-
-  describe("organizations", () => {
-    it.effect("trusted users can create organizations", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isTrustedOrHigher,
-        predicate: (session) => runPolicySuccess(Policies.organizations.canCreate, session),
-      }),
-    )
-
-    it.effect("newcomers and blocked users cannot create organizations", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isNewcomerOrBlocked,
-        predicate: (session) =>
-          Effect.map(
-            runPolicySuccess(Policies.organizations.canCreate, session),
-            (allowed) => !allowed,
-          ),
-      }),
-    )
-
-    it.effect("visitors cannot create organizations", () =>
-      assertPropertyEffect({
-        arbitrary: visitorSessionArbitrary,
-        predicate: (session) =>
-          Effect.map(
-            runPolicySuccess(Policies.organizations.canCreate, session),
-            (allowed) => !allowed,
-          ),
-      }),
-    )
-
-    it.effect("public organization members are viewable by anyone", () =>
-      assertPropertyEffect({
-        arbitrary: sessionArbitrary,
-        predicate: (session) =>
-          Effect.gen(function* () {
-            const orgId = yield* IdGen.make(OrganizationId)
-
-            const org = OrganizationRow.make({
-              id: orgId,
-              membersVisibility: "PUBLIC",
-              type: "BUSINESS",
-            })
-
-            return yield* runPolicySuccess(Policies.organizations.canViewMembers(org), session)
-          }).pipe(Effect.provide(IdGenTest)),
-      }),
-    )
-
-    it.effect("community organization members are viewable by trusted users", () =>
-      propertyWithPrecondition({
-        arbitrary: accountSessionArbitrary,
-        precondition: isTrustedOrHigher,
-        predicate: (session) =>
-          Effect.gen(function* () {
-            const orgId = yield* IdGen.make(OrganizationId)
-
-            const org = OrganizationRow.make({
-              id: orgId,
-              membersVisibility: "COMMUNITY",
-              type: "BUSINESS",
-            })
-
-            return yield* runPolicySuccess(Policies.organizations.canViewMembers(org), session)
-          }).pipe(Effect.provide(IdGenTest)),
-      }),
-    )
-
-    it.effect("visitors cannot view private organization members", () =>
-      assertPropertyEffect({
-        arbitrary: Arbitrary.all([visitorSessionArbitrary, organizationArbitrary]),
-        predicate: ([session, org]) =>
-          Effect.map(
-            runPolicySuccess(
-              Policies.organizations.canViewMembers({
-                ...org,
-                membersVisibility: "PRIVATE",
-              }),
-              session,
-            ),
-            (allowed) => !allowed,
-          ),
-      }),
-    )
-
-    it.effect("non-member trusted users cannot view private organization members", () =>
-      propertyWithPrecondition({
-        arbitrary: Arbitrary.all([accountSessionArbitrary, organizationArbitrary]),
-        precondition: ([session, org]) =>
-          isTrustedOrHigher(session) &&
-          !session.memberships.some((m) => m.organizationId === org.id),
-        predicate: ([session, org]) =>
-          Effect.map(
-            runPolicySuccess(
-              Policies.organizations.canViewMembers({
-                ...org,
-                membersVisibility: "PRIVATE",
-              }),
-              session,
-            ),
-            (allowed) => !allowed,
-          ),
-      }),
-    )
-  })
-
-  describe("organization membership", () => {
-    const memberWithLevel = (
-      level: OrganizationAccessLevel,
-      sessionArbitrary: typeof accountSessionArbitrary = accountSessionArbitrary,
-    ) =>
-      Arbitrary.map(
-        Arbitrary.all([sessionArbitrary, organizationIdArbitrary]),
-        ([session, orgId]) => ({
-          session: sessionWithOrgMembership({
-            baseSession: session,
-            organizationId: orgId,
-            accessLevel: level,
-          }),
-          orgId,
-        }),
-      )
-
-    it.effect("managers can delete their organization", () =>
-      assertPropertyEffect({
-        arbitrary: memberWithLevel("MANAGER", trustedAccountSessionArbitrary),
-        predicate: ({ session, orgId }) =>
-          runPolicySuccess(Policies.organizations.canDelete(orgId), session),
-      }),
-    )
-
-    it.effect("editors can create organization publications", () =>
-      assertPropertyEffect({
-        arbitrary: memberWithLevel("EDITOR", trustedAccountSessionArbitrary),
-        predicate: ({ session, orgId }) =>
-          Effect.gen(function* () {
-            const publication = CorePublicationMetadata.make({
-              handle: TEST_HANDLE,
-              ownerProfileId: orgId,
-              publishedAt: TEST_PUBLISHED_AT,
-              visibility: "PUBLIC",
-            })
-
-            return yield* runPolicySuccess(Policies.publications.canCreate(publication), session)
-          }),
-      }),
-    )
-
-    it.effect("editors can edit organization publications", () =>
-      assertPropertyEffect({
-        arbitrary: memberWithLevel("EDITOR", trustedAccountSessionArbitrary),
-        predicate: ({ session, orgId }) =>
-          Effect.gen(function* () {
-            const publication = CorePublicationMetadata.make({
-              handle: TEST_HANDLE,
-              ownerProfileId: orgId,
-              publishedAt: TEST_PUBLISHED_AT,
-              visibility: "PUBLIC",
-            })
-
-            return yield* runPolicySuccess(Policies.publications.canEdit(publication), session)
-          }),
-      }),
-    )
-
-    it.effect("viewers cannot delete organization", () =>
-      assertPropertyEffect({
-        arbitrary: memberWithLevel("VIEWER"),
-        predicate: ({ session, orgId }) =>
-          Effect.map(
-            runPolicySuccess(Policies.organizations.canDelete(orgId), session),
-            (allowed) => !allowed,
-          ),
-      }),
-    )
-
-    it.effect("viewers cannot create organization publications", () =>
-      assertPropertyEffect({
-        arbitrary: memberWithLevel("VIEWER"),
-        predicate: ({ session, orgId }) =>
-          Effect.gen(function* () {
-            const publication = CorePublicationMetadata.make({
-              handle: TEST_HANDLE,
-              ownerProfileId: orgId,
-              publishedAt: TEST_PUBLISHED_AT,
-              visibility: "PUBLIC",
-            })
-
-            const canCreate = yield* runPolicySuccess(
-              Policies.publications.canCreate(publication),
-              session,
-            )
-            return !canCreate
-          }),
-      }),
-    )
-
-    it.effect("organization membership does not grant platform admin rights", () =>
-      assertPropertyEffect({
-        arbitrary: memberWithLevel("MANAGER"),
-        predicate: ({ session }) =>
-          Effect.gen(function* () {
-            if (session.accessLevel === "ADMIN") return true
-
-            const canManageAdmins = yield* runPolicySuccess(
-              Policies.people.canModifyAccessLevel({
-                from: "MODERATOR",
-                to: "ADMIN",
-              }),
-              session,
-            )
-
-            return !canManageAdmins
-          }),
-      }),
-    )
-  })
-
-  describe("permission composition", () => {
-    it.effect("publication owner + org member has both permissions", () =>
-      assertPropertyEffect({
-        arbitrary: trustedAccountSessionArbitrary,
-        predicate: (session) =>
-          Effect.gen(function* () {
-            const orgId = yield* IdGen.make(OrganizationId)
-
-            const sessionWithMembership = sessionWithOrgMembership({
-              baseSession: session,
-              organizationId: orgId,
-              accessLevel: "EDITOR",
-            })
-
-            const ownPublication = CorePublicationMetadata.make({
-              handle: TEST_HANDLE,
-              ownerProfileId: session.personId,
-              publishedAt: TEST_PUBLISHED_AT,
-              visibility: "PUBLIC",
-            })
-
-            const canEditOwn = yield* runPolicySuccess(
-              Policies.publications.canEdit(ownPublication),
-              sessionWithMembership,
-            )
-            if (canEditOwn === false) return false
-
-            const orgPublication = CorePublicationMetadata.make({
-              handle: TEST_HANDLE,
-              ownerProfileId: orgId,
-              publishedAt: TEST_PUBLISHED_AT,
-              visibility: "PUBLIC",
-            })
-
-            const canEditOrg = yield* runPolicySuccess(
-              Policies.publications.canEdit(orgPublication),
-              sessionWithMembership,
-            )
-
-            return canEditOrg
-          }).pipe(Effect.provide(IdGenTest)),
-      }),
-    )
-
-    it.effect("multiple organization memberships work independently", () =>
-      assertPropertyEffect({
-        arbitrary: trustedAccountSessionArbitrary,
-        predicate: (session) =>
-          Effect.gen(function* () {
-            const org1 = yield* IdGen.make(OrganizationId)
-            const org2 = yield* IdGen.make(OrganizationId)
-
-            const sessionWithMemberships = AccountSession.make({
-              ...session,
-              memberships: [
-                { accessLevel: "MANAGER", organizationId: org1 },
-                { accessLevel: "VIEWER", organizationId: org2 },
-              ],
-            })
-
-            const canDeleteOrg1 = yield* runPolicySuccess(
-              Policies.organizations.canDelete(org1),
-              sessionWithMemberships,
-            )
-
-            const canDeleteOrg2 = yield* runPolicySuccess(
-              Policies.organizations.canDelete(org2),
-              sessionWithMemberships,
-            )
-
-            return canDeleteOrg1 && !canDeleteOrg2
-          }).pipe(Effect.provide(IdGenTest)),
       }),
     )
   })

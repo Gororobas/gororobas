@@ -1,18 +1,13 @@
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 
 import {
   allow,
   assertNonBlockedPerson,
   authenticatedPolicy,
   deny,
-  or,
-  organizationPermission,
   policy,
 } from "../authorization/policy.js"
-import { OrganizationId } from "../common/ids.js"
 import { canViewContent, type ViewableContent } from "../content-visibility/domain.js"
-import type { OrganizationRow } from "../organizations/domain.js"
-import { organizationsPolicies } from "../organizations/policies.js"
 import type { CorePublicationMetadata } from "./domain.js"
 
 const isPublicationOwner = (publication: Pick<CorePublicationMetadata, "ownerProfileId">) =>
@@ -22,50 +17,21 @@ const isPublicationOwner = (publication: Pick<CorePublicationMetadata, "ownerPro
 
 /** Blocked people can't rewrite what they published, though they can still delete it. */
 const canEdit = (publication: Pick<CorePublicationMetadata, "ownerProfileId">) =>
-  assertNonBlockedPerson.pipe(
-    Effect.flatMap(() =>
-      or(
-        isPublicationOwner(publication),
-        organizationPermission(
-          "publications:edit",
-          Schema.decodeSync(OrganizationId)(publication.ownerProfileId),
-        ),
-      ),
-    ),
-  )
-
-const canViewAttribution = (organization: OrganizationRow | undefined) =>
-  organization ? organizationsPolicies.canViewMembers(organization) : policy(allow)
+  assertNonBlockedPerson.pipe(Effect.flatMap(() => isPublicationOwner(publication)))
 
 export const publicationsPolicies = {
   canCreate: (publication: Pick<CorePublicationMetadata, "ownerProfileId">) =>
-    assertNonBlockedPerson.pipe(
-      Effect.flatMap(() =>
-        or(
-          isPublicationOwner(publication),
-          organizationPermission(
-            "publications:create:organization",
-            Schema.decodeSync(OrganizationId)(publication.ownerProfileId),
-          ),
-        ),
-      ),
-    ),
+    assertNonBlockedPerson.pipe(Effect.flatMap(() => isPublicationOwner(publication))),
 
   canEdit,
 
   canDelete: (publication: Pick<CorePublicationMetadata, "ownerProfileId">) =>
-    or(
-      isPublicationOwner(publication),
-      organizationPermission(
-        "publications:delete",
-        Schema.decodeSync(OrganizationId)(publication.ownerProfileId),
-      ),
-    ),
+    isPublicationOwner(publication),
 
   /** See `canViewContent`. */
   canView: (content: ViewableContent) =>
     policy((session) => (canViewContent(session, content) ? allow(session) : deny())),
 
-  canViewHistory: canViewAttribution,
-  canViewContributors: canViewAttribution,
+  canViewHistory: policy(allow),
+  canViewContributors: policy(allow),
 }

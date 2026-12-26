@@ -2,63 +2,36 @@ packages:
   - packages/*
 
 allowBuilds:
-  "@ariga/atlas": false
-  "@prisma/engines": false
   esbuild: true
   lefthook: true
-  lmdb: false
-  msgpackr-extract: false
-  node-av: false
-  prisma: false
   protobufjs: false
 
 catalog:
-  "@effect/ai-openai-compat": ^4.2.0
-  "@effect/atom-react": 4.2.0
-  "@effect/opentelemetry": ^4.2.0
-  "@effect/platform-browser": ^4.2.0
   "@effect/platform-node": ^4.2.0
-  "@effect/sql-sqlite-node": ^4.2.0
-  "@effect/ui-devtools": ^4.2.0
   "@effect/vitest": ^4.2.0
-  "@lingui/cli": 6.12.0
-  "@lingui/core": 6.12.0
-  "@lingui/format-po": 6.12.0
-  "@lingui/vite-plugin": 6.12.0
-  "@maple-dev/effect-sdk": "^0.10.0"
   "@tiptap/core": ^3.31.4
   "@tiptap/html": ^3.31.4
   "@tiptap/pm": ^3.31.4
   "@tiptap/starter-kit": ^3.31.4
   "@types/node": ^26.6.5
   "@yielded/auth": "0.1.0-beta.47"
-  "@yielded/auth-persistence": "0.1.0-beta.47"
   effect: ^4.2.0
   effect-units: ^1.0.1
   glob: ^13.0.6
   jazz-tools: 2.0.0-beta.7
   loro-crdt: 1.16.4
-  loro-prosemirror: ^0.4.4
   nanoid: ^6.0.2
   typescript: 7.0.2
   uuid: ^14.0.3
   vitest: ^5.0.5
-  vite: npm:@voidzero-dev/vite-plus-core@1.1.0
-  vite-plus: 1.1.0
 
 minimumReleaseAgeExclude:
   - effect@4.2.0
   - "@effect/platform-node@4.2.0"
-  - "@effect/platform-browser@4.2.0"
-  - "@effect/opentelemetry@4.2.0"
   - "@effect/vitest@4.2.0"
-  - "@effect/ai-openai-compat@4.2.0"
-  - "@effect/sql-sqlite-node@4.2.0"
-  - "@effect/atom-react@4.2.0"
   - jazz-tools@2.0.0-beta.7
   - jazz-wasm@2.0.0-beta.7
   - jazz-napi@2.0.0-beta.7
-  - "@yielded/auth-persistence@0.1.0-beta.47"
   - "@yielded/auth@0.1.0-beta.47"
   - "@yielded/jose@0.1.0-beta.47"
   - "@yielded/oauth@0.1.0-beta.47"
@@ -90,7 +63,6 @@ minimumReleaseAgeExclude:
   - ai@7.0.187
   - eslint-plugin-ai-guard@1.4.8
   - "@effect/platform-node-shared@4.2.0"
-  - "@effect/ui-devtools@4.2.0"
 
 nodeLinker: hoisted
 

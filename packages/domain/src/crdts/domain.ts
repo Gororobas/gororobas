@@ -1,9 +1,18 @@
-import { Schema } from "effect"
+import { Schema, SchemaGetter } from "effect"
 
 import { PersonId } from "../common/ids.js"
 
 export const LoroDocUpdate = Schema.Uint8Array.pipe(Schema.brand("LoroCrdtUpdateEncoded"))
 export type LoroDocUpdate = typeof LoroDocUpdate.Type
+
+export const LoroDocUpdateBase64 = Schema.Uint8ArrayFromBase64.pipe(
+  Schema.decodeTo(LoroDocUpdate, {
+    decode: SchemaGetter.transform((bytes) => Schema.decodeSync(LoroDocUpdate)(bytes)),
+    encode: SchemaGetter.transform((update) => new Uint8Array(update)),
+  }),
+)
+
+export type LoroDocUpdateBase64 = typeof LoroDocUpdateBase64.Type
 
 export const LoroDocSnapshot = Schema.Uint8Array.pipe(Schema.brand("LoroDocSnapshotEncoded"))
 export type LoroDocSnapshot = typeof LoroDocSnapshot.Type

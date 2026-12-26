@@ -1,10 +1,36 @@
-import { Array as EffectArray, Equal, Option, Record, Schema } from "effect"
-import { LoroList, LoroMap, LoroText, type Delta } from "loro-crdt"
+import { Array as EffectArray, Equal, Option, Predicate, Record, Schema } from "effect"
+import { LoroList, LoroMap, LoroText, type Delta, type Value } from "loro-crdt"
 
-import { InvalidCrdtUpdateError } from "../crdts/errors.js"
-import { toLoroString, toLoroValue } from "../crdts/loro-values.js"
 import { TiptapDocument, type TiptapNode, type TiptapTextNode } from "./domain.js"
 import { assignTiptapNodeIds } from "./node-ids.js"
+
+// Match Loro's UTF-8 conversion: replace isolated UTF-16 surrogates, preserving paired emoji.
+const toLoroString = (value: string): string => value.replace(/[\uD800-\uDFFF]/gu, "\uFFFD")
+
+const isJsonArray = (value: Schema.Json): value is Schema.JsonArray => Array.isArray(value)
+const isJsonObject = (value: Schema.Json): value is Schema.JsonObject =>
+  Predicate.isObject(value) && !isJsonArray(value)
+
+const toLoroValue = (value: Schema.Json): Schema.Json & Value => {
+  if (Predicate.isString(value)) return toLoroString(value)
+  if (isJsonArray(value)) return value.map(toLoroValue)
+
+  if (isJsonObject(value)) {
+    return Record.fromEntries(
+      Record.toEntries(value).map(([key, entry]) => [toLoroString(key), toLoroValue(entry)]),
+    )
+  }
+
+  return value
+}
+
+export class InvalidArticleTextUpdateError extends Schema.TaggedError<InvalidArticleTextUpdateError>()(
+  "InvalidArticleTextUpdateError",
+  {
+    reason: Schema.Literal("SchemaValidation"),
+  },
+  { httpApiStatus: 400 },
+) {}
 
 const JsonAttributes = Schema.Record(Schema.String, Schema.Json)
 type RichTextNode = TiptapNode | TiptapTextNode | TiptapDocument
@@ -177,15 +203,15 @@ export const initializeLoroRichText = (container: LoroMap, document: TiptapDocum
 export const loroRichTextToTiptap = (container: LoroMap): TiptapDocument => {
   const readNode = (map: LoroMap): Schema.JsonObject => {
     if (map.keys().some((key) => !["nodeName", "attributes", "children"].includes(key))) {
-      throw new InvalidCrdtUpdateError({ reason: "SchemaValidation" })
+      throw new InvalidArticleTextUpdateError({ reason: "SchemaValidation" })
     }
     const attributes = map.get("attributes")
     const children = map.get("children")
     if (attributes !== undefined && !(attributes instanceof LoroMap)) {
-      throw new InvalidCrdtUpdateError({ reason: "SchemaValidation" })
+      throw new InvalidArticleTextUpdateError({ reason: "SchemaValidation" })
     }
     if (children !== undefined && !(children instanceof LoroList)) {
-      throw new InvalidCrdtUpdateError({ reason: "SchemaValidation" })
+      throw new InvalidArticleTextUpdateError({ reason: "SchemaValidation" })
     }
 
     const decodedAttributes =
@@ -204,7 +230,7 @@ export const loroRichTextToTiptap = (container: LoroMap): TiptapDocument => {
             content: children.toArray().flatMap((child): Schema.JsonArray => {
               if (child instanceof LoroMap) return [readNode(child)]
               if (!(child instanceof LoroText)) {
-                throw new InvalidCrdtUpdateError({ reason: "SchemaValidation" })
+                throw new InvalidArticleTextUpdateError({ reason: "SchemaValidation" })
               }
 
               return child.toDelta().map((delta) => {

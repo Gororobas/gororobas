@@ -29,7 +29,6 @@
     "@effect/vitest": "catalog:",
     "@enfect/oxlint": "0.10.1",
     "@interfere/landmines": "0.4.0",
-    "@manypkg/cli": "^0.25.1",
     "@mpsuesser/oxlint-plugin-effect": "^0.6.0",
     "@oxlint/plugins": "1.90.0",
     "@types/node": "catalog:",

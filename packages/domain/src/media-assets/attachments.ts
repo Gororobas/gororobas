@@ -1,7 +1,6 @@
 import { Schema } from "effect"
 
-import { MediaAssetId, PublicationId, WikiEntityId, WikiEntityRevisionId } from "../common/ids.js"
-import { OptionalColumn } from "../common/primitives.js"
+import { MediaAssetId, PublicationId, WikiEntityId } from "../common/ids.js"
 import { TiptapDocument } from "../rich-text/domain.js"
 
 export const PublicationMediaAssetRow = Schema.Struct({
@@ -20,16 +19,6 @@ export const WikiEntityMediaAssetRow = Schema.Struct({
   mediaAssetId: MediaAssetId,
 })
 export type WikiEntityMediaAssetRow = typeof WikiEntityMediaAssetRow.Type
-
-export const WikiEntityRevisionMediaAssetRow = Schema.Struct({
-  wikiEntityRevisionId: WikiEntityRevisionId,
-  mediaAssetId: MediaAssetId,
-  category: Schema.NullOr(Schema.String),
-  hasCategoryOverride: Schema.BooleanFromBit,
-  descriptions: OptionalColumn(Schema.fromJsonString(MediaAssetDescriptions)),
-})
-
-export type WikiEntityRevisionMediaAssetRow = typeof WikiEntityRevisionMediaAssetRow.Type
 
 export const WikiMediaSelection = Schema.Array(
   Schema.Struct({

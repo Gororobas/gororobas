@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src", "../domain/src/crdts/loro-crdt.d.ts"],
+  "include": ["src"],
   "exclude": ["src/gel"],
   "compilerOptions": {
     "types": ["node"],

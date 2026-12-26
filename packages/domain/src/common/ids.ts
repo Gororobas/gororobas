@@ -31,12 +31,6 @@ export type ProfileId = typeof ProfileId.Type
 export const ProfileLocationId = UUID.pipe(Schema.brand("ProfileLocationId"))
 export type ProfileLocationId = typeof ProfileLocationId.Type
 
-export const OrganizationId = ProfileId.pipe(Schema.brand("OrganizationId"))
-export type OrganizationId = typeof OrganizationId.Type
-
-export const OrganizationInvitationId = UUID.pipe(Schema.brand("OrganizationInvitationId"))
-export type OrganizationInvitationId = typeof OrganizationInvitationId.Type
-
 /** People's IDs are at the same time:
  * - the auth subject ID - in SQL: `auth_subjects.id`
  * - the profile ID - in SQL: `profiles.id`
@@ -53,15 +47,6 @@ export type PersonId = typeof PersonId.Type
 export const PublicationId = UUID.pipe(Schema.brand("PublicationId"))
 export type PublicationId = typeof PublicationId.Type
 
-export const PostId = PublicationId.pipe(Schema.brand("PostId"))
-export type PostId = typeof PostId.Type
-
-export const EventId = PublicationId.pipe(Schema.brand("EventId"))
-export type EventId = typeof EventId.Type
-
-export const PublicationRevisionId = UUID.pipe(Schema.brand("PublicationRevisionId"))
-export type PublicationRevisionId = typeof PublicationRevisionId.Type
-
 export const ModerationEventId = UUID.pipe(Schema.brand("ModerationEventId"))
 export type ModerationEventId = typeof ModerationEventId.Type
 
@@ -70,9 +55,6 @@ export type WikiEntityId = typeof WikiEntityId.Type
 
 export const ExternalDataObservationId = UUID.pipe(Schema.brand("ExternalDataObservationId"))
 export type ExternalDataObservationId = typeof ExternalDataObservationId.Type
-
-export const WikiEntityRevisionId = UUID.pipe(Schema.brand("WikiEntityRevisionId"))
-export type WikiEntityRevisionId = typeof WikiEntityRevisionId.Type
 
 export const NanoId = Schema.String.pipe(Schema.brand("NanoId"))
 export type NanoId = typeof NanoId.Type

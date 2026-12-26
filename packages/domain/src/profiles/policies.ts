@@ -3,18 +3,14 @@ import {
   and,
   authenticatedPolicy,
   deny,
-  denyPolicy,
   or,
-  organizationPermission,
   platformPermission,
   policy,
 } from "../authorization/policy.js"
 import { ProfileRow } from "./domain.js"
 
-const isProfileOwner = (profile: Pick<ProfileRow, "id" | "type">) =>
-  authenticatedPolicy((session) =>
-    profile.type === "PERSON" && profile.id === session.personId ? allow(session) : deny(),
-  )
+const isProfileOwner = (profile: Pick<ProfileRow, "id">) =>
+  authenticatedPolicy((session) => (profile.id === session.personId ? allow(session) : deny()))
 
 export const profilePolicies = {
   canRead: (profile: Pick<ProfileRow, "visibility">) =>
@@ -27,7 +23,7 @@ export const profilePolicies = {
       ),
     ),
   /** Its owner always sees what they saved; others as `bookmarksVisibility` allows. */
-  canReadBookmarks: (profile: Pick<ProfileRow, "id" | "type" | "bookmarksVisibility">) =>
+  canReadBookmarks: (profile: Pick<ProfileRow, "id" | "bookmarksVisibility">) =>
     or(
       isProfileOwner(profile),
       policy((session) => (profile.bookmarksVisibility === "PUBLIC" ? allow(session) : deny())),
@@ -38,13 +34,5 @@ export const profilePolicies = {
         ),
       ),
     ),
-  canEdit: (profile: ProfileRow) =>
-    or(
-      // For personal profiles, must be the owner to edit
-      isProfileOwner(profile),
-      // For orgs, require permission
-      profile.type === "ORGANIZATION"
-        ? organizationPermission("organization:edit-profile", profile.id)
-        : denyPolicy,
-    ),
+  canEdit: (profile: ProfileRow) => isProfileOwner(profile),
 }

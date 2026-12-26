@@ -1,31 +1,19 @@
-import { Context, Effect, HashSet, Predicate, Record, Schema } from "effect"
+import { Context, Effect, HashSet, Predicate, Schema } from "effect"
 /**
  * Session types for authentication.
  */
 
-import { OrganizationAccessLevel, PlatformAccessLevel } from "../common/enums.js"
-import { OrganizationId, PersonId } from "../common/ids.js"
-import {
-  organizationPermissionsFor,
-  type OrganizationPermission,
-  platformPermissionsFor,
-  type PlatformPermission,
-} from "./permissions.js"
+import { PlatformAccessLevel } from "../common/enums.js"
+import { PersonId } from "../common/ids.js"
+import { platformPermissionsFor, type PlatformPermission } from "./permissions.js"
 
 export const VisitorSession = Schema.Struct({
   type: Schema.Literal("VISITOR"),
 })
 export type VisitorSession = typeof VisitorSession.Type
 
-export const OrganizationMembershipSession = Schema.Struct({
-  accessLevel: OrganizationAccessLevel,
-  organizationId: OrganizationId,
-})
-export type OrganizationMembershipSession = typeof OrganizationMembershipSession.Type
-
 export const AccountSession = Schema.Struct({
   accessLevel: PlatformAccessLevel,
-  memberships: Schema.Array(OrganizationMembershipSession),
   personId: PersonId,
   type: Schema.Literal("ACCOUNT"),
 })
@@ -42,13 +30,6 @@ export const getSessionPlatformPermissions = (
   session.type === "VISITOR"
     ? platformPermissionsFor("VISITOR")
     : platformPermissionsFor(session.accessLevel)
-
-export const getSessionOrganizationPermissions = (
-  session: AccountSession,
-): Record<OrganizationId, HashSet.HashSet<OrganizationPermission>> =>
-  Record.fromEntries(
-    session.memberships.map((m) => [m.organizationId, organizationPermissionsFor(m.accessLevel)]),
-  )
 
 export const Session = Schema.Union([VisitorSession, AccountSession])
 export type Session = typeof Session.Type
