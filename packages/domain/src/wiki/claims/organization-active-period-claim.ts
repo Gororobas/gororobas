@@ -5,8 +5,8 @@ import { WikiEntityReference } from "../entity-references.js"
 import { ClaimSource } from "./_claim-context.js"
 import { defineClaim } from "./_define-claim.js"
 
-export const ActivePeriodClaim = defineClaim({
-  id: "ActivePeriodClaim",
+export const OrganizationActivePeriodClaim = defineClaim({
+  id: "OrganizationActivePeriodClaim",
   version: 1,
   fields: {
     entityId: WikiEntityReference(["NOTEWORTHY_ORGANIZATION"]),
@@ -14,8 +14,8 @@ export const ActivePeriodClaim = defineClaim({
       bound: PartialDate,
       keys: { min: "founded", max: "dissolved" },
       isLessThanOrEqual: isPartialDateNotAfter,
-      identifier: "ActivePeriod",
-      title: "Active period",
+      identifier: "OrganizationActivePeriod",
+      title: "Organization active period",
     }),
     source: OptionalColumn(ClaimSource),
   },

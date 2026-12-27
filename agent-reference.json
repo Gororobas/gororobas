@@ -5,7 +5,7 @@
       "description": "Effect v4 source, including effect/ui, effect/sql and effect/eventlog"
     },
     "jazz-tools": {
-      "source": "npm:jazz-tools@2.0.0-beta.7",
+      "source": "npm:jazz-tools@2.0.0-beta.11",
       "description": "Jazz v2 (s.defineSchema, s.table, definePermissions, jazz-tools/backend, local-first client — not Jazz classic / CoValues)"
     },
     "effect-traits": {

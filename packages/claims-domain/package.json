@@ -11,7 +11,7 @@
   "scripts": {
     "type-check": "tsc --noEmit -p tsconfig.json",
     "test": "vitest",
-    "jazz:generate": "jazz-tools generate --schema src/jazz/schema.ts"
+    "jazz:generate": "jazz-tools generate --schema-dir src/jazz"
   },
   "dependencies": {
     "@gororobas/domain": "workspace:^",

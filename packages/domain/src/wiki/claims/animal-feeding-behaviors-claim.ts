@@ -2,7 +2,7 @@ import { OptionalColumn } from "../../common/primitives.js"
 import { NonEmptySet } from "../../common/sets.js"
 import { WikiEntityReference } from "../entity-references.js"
 import { AnimalFeedingBehavior } from "../enums.js"
-import { ClaimSource } from "./_claim-context.js"
+import { ClaimNote, ClaimSource } from "./_claim-context.js"
 import { defineClaim } from "./_define-claim.js"
 
 export const AnimalFeedingBehaviorsClaim = defineClaim({
@@ -11,6 +11,7 @@ export const AnimalFeedingBehaviorsClaim = defineClaim({
   fields: {
     entityId: WikiEntityReference(["ANIMAL"]),
     value: NonEmptySet(AnimalFeedingBehavior),
+    note: OptionalColumn(ClaimNote),
     source: OptionalColumn(ClaimSource),
   },
 })

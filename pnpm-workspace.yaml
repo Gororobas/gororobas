@@ -18,7 +18,7 @@ catalog:
   effect: ^4.2.0
   effect-units: ^1.0.1
   glob: ^13.0.6
-  jazz-tools: 2.0.0-beta.7
+  jazz-tools: 2.0.0-beta.11
   nanoid: ^6.0.2
   typescript: 7.0.2
   uuid: ^14.0.3
@@ -28,9 +28,9 @@ minimumReleaseAgeExclude:
   - effect@4.2.0
   - "@effect/platform-node@4.2.0"
   - "@effect/vitest@4.2.0"
-  - jazz-tools@2.0.0-beta.7
-  - jazz-wasm@2.0.0-beta.7
-  - jazz-napi@2.0.0-beta.7
+  - jazz-tools@2.0.0-beta.11
+  - jazz-wasm@2.0.0-beta.11
+  - jazz-napi@2.0.0-beta.11
   - "@yielded/auth@0.1.0-beta.47"
   - "@yielded/jose@0.1.0-beta.47"
   - "@yielded/oauth@0.1.0-beta.47"
@@ -54,11 +54,11 @@ minimumReleaseAgeExclude:
   - "@ai-sdk/provider-utils@5.0.87"
   - "@ai-sdk/provider@4.0.40"
   - "@ai-sdk/typesafe-ai@3.0.46"
-  - "@garden-co/jazz-napi-darwin-arm64@2.0.0-beta.7"
-  - "@garden-co/jazz-napi-darwin-x64@2.0.0-beta.7"
-  - "@garden-co/jazz-napi-linux-arm64-gnu@2.0.0-beta.7"
-  - "@garden-co/jazz-napi-linux-x64-gnu@2.0.0-beta.7"
-  - "@garden-co/jazz-napi-win32-x64-msvc@2.0.0-beta.7"
+  - "@garden-co/jazz-napi-darwin-arm64@2.0.0-beta.11"
+  - "@garden-co/jazz-napi-darwin-x64@2.0.0-beta.11"
+  - "@garden-co/jazz-napi-linux-arm64-gnu@2.0.0-beta.11"
+  - "@garden-co/jazz-napi-linux-x64-gnu@2.0.0-beta.11"
+  - "@garden-co/jazz-napi-win32-x64-msvc@2.0.0-beta.11"
   - ai@7.0.187
   - eslint-plugin-ai-guard@1.4.8
   - "@effect/platform-node-shared@4.2.0"

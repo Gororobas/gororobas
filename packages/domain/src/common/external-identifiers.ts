@@ -30,6 +30,27 @@ export const SyntropediaPlantId = Schema.String.check(Schema.isPattern(/^[1-9][0
 )
 export type SyntropediaPlantId = typeof SyntropediaPlantId.Type
 
+/** Kew Plants of the World Online (POWO) taxon LSID (e.g., `urn:lsid:ipni.org:names:30000172-2`). */
+export const PowoTaxonId = Schema.String.check(
+  Schema.isPattern(/^urn:lsid:ipni\.org:names:[0-9]+-[0-9]+$/),
+).pipe(Schema.brand("PowoTaxonId"))
+export type PowoTaxonId = typeof PowoTaxonId.Type
+
+/**
+ * Flora e Funga do Brasil (REFLORA) taxon identifier (e.g., `FB12345`), matching public URLs and
+ * Wikidata P10701. Note: JBRJ IPT `taxon.txt` stores bare numeric IDs, so the normalizer prepends `FB`.
+ */
+export const FloraDoBrasilTaxonId = Schema.String.check(Schema.isPattern(/^FB[1-9][0-9]*$/)).pipe(
+  Schema.brand("FloraDoBrasilTaxonId"),
+)
+export type FloraDoBrasilTaxonId = typeof FloraDoBrasilTaxonId.Type
+
+/** USDA PLANTS Database unique plant symbol (e.g., `ABBA`, `QURO2`). */
+export const UsdaPlantsSymbol = Schema.String.check(Schema.isPattern(/^[A-Z][A-Z0-9]{1,11}$/)).pipe(
+  Schema.brand("UsdaPlantsSymbol"),
+)
+export type UsdaPlantsSymbol = typeof UsdaPlantsSymbol.Type
+
 export const GoogleBooksVolumeId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]+$/))
 export type GoogleBooksVolumeId = typeof GoogleBooksVolumeId.Type
 

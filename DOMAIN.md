@@ -25,7 +25,7 @@ In the spirit of contextualization, we opted for introducing **social circles**:
 
 Social circles are live - if I invite Jasmin to my "Real-life friends" circle, they'll be able to see my publication from 4 years ago.
 
-Profiles can DM each-other. DMs are e2e encrypted via Jazz V2, the database we'll be using.
+Profiles can DM each-other. DMs are e2e encrypted via Jazz V2, the database we'll be using. We'll allow people to store their encryption recovery key with us, although we won't recommend that and will push for password managers. In DMs with people who have their keys stored with us, we'll show a short prompt saying that is the case so that both sides know not to trust encryption too much.
 
 Profiles can optionally include a timeline of **locations** the person has lived in. Each location is a mix of a municipality and an altitude, which we can run through a climate API to get a climate profile for each location. This is later used in the wiki to provide more useful information to each context.
 
@@ -72,6 +72,18 @@ There are multiple **entity kinds** - animals, plants, tools, concepts, notewort
 
 **Claims** are specific pieces of information produced either manually or by extracting from publications via ML. The claim's **provenance** is either **authored** or **inferred.**
 
+When designing new claims, 4 questions guide whether it should exist and how:
+
+1. Is it present in people's day-to-day? If so, frame them as "people-first": external sources bring in the encyclopedic information, people in Gororobas bring the way they perceive, remember and talk about things.
+    - For example, we want to allow people to share the mature height of plants in their context, but we can't expect regular people to precisely measure their +10m mangoes. After a certain threshold, we're terrible with numeric measurements, so instead the `PlantMatureHeightClaim` is made of height ranges. However, Syntropedia and other external sources contain precise measurements. The lenses (explained below) can use these different data shapes to build a cohesive view into a plant's height to supply the example decisions below.
+2. Does the answer change meaningfully based on context? If not and we have a reliable external source, pull from that as a canonical answer (i.e. for scientific classification)
+3. What decisions would different readers make regarding the proposed claim's subject? Going back to the height example, decisions include: 
+    - is plant A of medium strata lower than plant B?
+    - do I need special equipment/knowledge to manage this plant?
+    - how much shade can this tree project over our area?
+4. What data could better answer the decisions above?
+    - For example, we used to have a OptimalGrowthTemperatureClaim for plants. Turns out this is confusing, and given RaisingExperienceClaim already carries the person's location & climate profile, we can get a much better answer from that.
+
 Claims can also be restricted to specific social circles. Inferred claims inherit the social circles of their related publications. Claims can be deleted and edited, they're not immutable events. The database we'll use, Jazz, includes rich row history to introspect how a claim has changed.
 
 When a publication gets deleted, all of its inferred claims are deleted with it. When a person confirms or edits an inferred claim, it becomes authored and won't be deleted when the publication gets deleted. When they dismiss an inferred claim, re-inferencing doesn't resurrect that claim. Inferencing is idempotent and won't duplicate claims.
@@ -87,7 +99,16 @@ Each claim type has its own way of registering the **information source**. For e
 
 People may create entities that already exist (i.e. Roberto creates "Aipim" when "Mandioca" article already exists). We'll try to prevent this with clever & clear UX in the entity creation form/flow. When that doesn't work, people will be able to submit a SameAsClaim that points out that 2+ entities may be the same. We still don't have a plan for the actual merging of entities, we need more usage to get a decision on this.
 
-From the soup of claims and external observations, **lenses** build different **perspectives** on the data. As an example, an agroforestry lens will put more emphasis on a plant's strata and pruning response, while a cooking lense will highlight its geographical origins and edible parts. Perspectives produce not only the data, but also the UI to be rendered for the article. Lenses can build on the person's locations and social circles to, say, give higher preference to claims by people they know, or to those from similar climate.
+From the soup of claims and external observations, **lenses** build different **perspectives** on the data. As an example, an agroforestry lens will put more emphasis on a plant's strata and pruning response, while a cooking lens will highlight its geographical origins and edible parts. Perspectives produce not only the data, but also the UI to be rendered for the article. Lenses can build on the person's locations and social circles to, say, give higher preference to claims by people they know, or to those from similar climate.
+
+Example lenses on plants/cultivars that cater to specific audiences:
+
+- Agroforestry practitioner
+- Cooks
+- Seed guardians: seed properties, experiences by weather/climate, who has successfully raised, etc.
+- Botanists: detailed scientific classification, botanic properties like propagation & leaf persistence
+- Healers / Raizeiras: uses by humans, geographical origins
+- Curious browser: 3-5 assorted facts & curiosities, sorted randomly at every load with a "re-roll" button
 
 ---
 

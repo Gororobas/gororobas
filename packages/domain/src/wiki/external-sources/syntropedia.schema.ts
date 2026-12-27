@@ -10,7 +10,8 @@ import {
   PlantGrowthForm,
   PlantGrowthRate,
   LeafPersistence,
-  type PlantUsageByHumans,
+  type PlantDirectUse,
+  type PlantEcologicalRole,
   type PlantPropagationMethod,
   PlantPruningResponse,
   SeedStorageBehavior,
@@ -136,29 +137,29 @@ export type SyntropediaPlant = typeof SyntropediaPlant.Type
  * be only one of them. Pollinator support is one of the ecosystem services.
  */
 const USAGES_BY_FUNCTION = {
-  HUMAN_NUTRITION: ["HUMAN_FEED"],
+  HUMAN_NUTRITION: ["FOOD"],
   MEDICINAL_AND_COSMETIC: ["MEDICINAL", "COSMETIC"],
-  AROMATIC_AND_CONDIMENT: ["HUMAN_FEED"],
+  AROMATIC_AND_CONDIMENT: ["SEASONING"],
   FORAGE: ["ANIMAL_FEED"],
   TIMBER: ["CONSTRUCTION"],
   FUEL: ["FUEL"],
-  INDUSTRIAL_MATERIALS: ["INDUSTRIAL_MATERIAL"],
+  INDUSTRIAL_MATERIALS: ["MATERIAL"],
   BIOMASS: ["ORGANIC_MATTER"],
   NITROGEN_FIXATION: ["NITROGEN_FIXATION"],
-  POLLINATOR_SUPPORT: ["ECOSYSTEM_SERVICE"],
+  POLLINATOR_SUPPORT: ["POLLINATOR_SUPPORT"],
   BIOCONTROL_AND_REPELLENT: ["BIOCONTROL"],
   ORNAMENTAL: ["ORNAMENTAL"],
 } as const satisfies {
-  readonly [Function in SyntropediaFunction]: ReadonlyArray<PlantUsageByHumans>
+  readonly [Function in SyntropediaFunction]: ReadonlyArray<PlantDirectUse | PlantEcologicalRole>
 }
 
 /**
- * Our closest planting methods. A lumped group asserts each method it lumps ("Rhizomes/Tubers/
- * Bulbs" is all three), and root cuttings count as cuttings.
+ * Our closest propagation methods. A lumped group asserts each method it lumps: "Cuttings (stem,
+ * root)" maps to both stem and root cuttings, and "Rhizomes/Tubers/Bulbs" maps to all three.
  */
 const PLANTING_METHODS_BY_PROPAGATION = {
   SEEDS: ["SEED"],
-  CUTTINGS: ["STEM_CUTTING"],
+  CUTTINGS: ["STEM_CUTTING", "ROOT_CUTTING"],
   GRAFTING: ["GRAFT"],
   LAYERING: ["LAYERING"],
   DIVISION: ["DIVISION"],

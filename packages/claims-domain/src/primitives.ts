@@ -2,7 +2,7 @@ import * as GororobasDomain from "@gororobas/domain"
 import {
   AgroforestryStratum,
   ClimateZone,
-  EdiblePlantPart,
+  PlantPart,
   GrammaticalGender,
   PlantGrowthForm,
   PlantGrowthRate,
@@ -27,7 +27,7 @@ export type CrownForm = typeof CrownForm.Type
 export {
   AgroforestryStratum,
   ClimateZone,
-  EdiblePlantPart,
+  PlantPart,
   GrammaticalGender,
   PlantGrowthForm,
   PlantGrowthRate,

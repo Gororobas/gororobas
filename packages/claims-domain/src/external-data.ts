@@ -13,7 +13,7 @@ import {
   AgroforestryStratum,
   ClimateZone,
   CrownForm,
-  EdiblePlantPart,
+  PlantPart,
   PlantGrowthForm,
   PlantGrowthRate,
   LeafPersistence,
@@ -108,7 +108,7 @@ export const SyntropediaObservedData = Schema.Struct({
   seedStorageBehavior: Schema.OptionFromNullOr(SeedStorageBehavior),
   usages: Schema.Array(PlantUsageByHumans),
   plantingMethods: Schema.Array(PlantPropagationMethod),
-  edibleParts: Schema.Array(EdiblePlantPart),
+  edibleParts: Schema.Array(PlantPart),
   daysToHarvest: Schema.OptionFromNullOr(
     Schema.Struct({
       minimum: Schema.Int,

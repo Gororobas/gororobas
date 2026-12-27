@@ -13,7 +13,7 @@ import {
   AgroforestryStratum,
   ClaimNameString,
   CrownForm,
-  EdiblePlantPart,
+  PlantPart,
   GrammaticalGender,
   PlantGrowthForm,
   PlantGrowthRate,
@@ -138,7 +138,7 @@ export const ClaimData = Schema.TaggedUnion({
     value: PlantPropagationMethod,
   },
   EDIBLE_PART: {
-    value: EdiblePlantPart,
+    value: PlantPart,
   },
   PLANT_USAGE: {
     value: PlantUsageByHumans,

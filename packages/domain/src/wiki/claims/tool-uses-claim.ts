@@ -1,17 +1,18 @@
 import { OptionalColumn } from "../../common/primitives.js"
 import { NonEmptySet } from "../../common/sets.js"
 import { WikiEntityReference } from "../entity-references.js"
-import { AnimalUsageByHumans } from "../enums.js"
-import { ClaimNote, ClaimSource } from "./_claim-context.js"
+import { ToolUsage } from "../enums.js"
+import { ClaimLocation, ClaimNote, ClaimSource } from "./_claim-context.js"
 import { defineClaim } from "./_define-claim.js"
 
-export const AnimalUsesByHumansClaim = defineClaim({
-  id: "AnimalUsesByHumansClaim",
+export const ToolUsesClaim = defineClaim({
+  id: "ToolUsesClaim",
   version: 1,
   fields: {
-    entityId: WikiEntityReference(["ANIMAL"]),
-    value: NonEmptySet(AnimalUsageByHumans),
+    entityId: WikiEntityReference(["TOOL"]),
+    value: NonEmptySet(ToolUsage),
     note: OptionalColumn(ClaimNote),
+    location: OptionalColumn(ClaimLocation),
     source: OptionalColumn(ClaimSource),
   },
 })

@@ -6,6 +6,10 @@ export const nowAsIso = Effect.gen(function* () {
   return DateTime.formatIso(now)
 })
 
+/** A calendar month, from 1 (January) to 12. */
+export const Month = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12 }))
+export type Month = typeof Month.Type
+
 const partialDateYearFields = {
   year: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 9999 })),
   timezone: Schema.String.check(
@@ -26,7 +30,7 @@ const partialDateYearFields = {
 
 const partialDateMonthFields = {
   ...partialDateYearFields,
-  month: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 12 })),
+  month: Month,
 }
 const partialDateDayFields = {
   ...partialDateMonthFields,
